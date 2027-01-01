@@ -1,3 +1,4 @@
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { AGENT_BY_ID } from '../data/agents'
 import { acceptIdea, rejectIdea } from '../controller'
@@ -11,21 +12,21 @@ export function KatipWhisper() {
   if (!idea || hidden) return null
   const to = AGENT_BY_ID[idea.suggestedFor]
   return (
-    <aside className="whisper gold" aria-label="The Kâtip's idea">
-      <p className="eyebrow">The Kâtip whispers</p>
+    <aside className="whisper gold" aria-label={t('Kâtip’in fikri', 'The Scribe’s idea')}>
+      <p className="eyebrow">{t('Kâtip fısıldıyor', 'The Scribe whispers')}</p>
       <p className="whisper__text">{idea.text}</p>
       <small>
-        {idea.why} {to && <>For the {to.title}.</>}
+        {idea.why} {to && t(`${to.title} yapsın.`, `For ${to.to}.`)}
       </small>
       <div className="whisper__row">
         <button className="gbtn gbtn--main" onClick={() => void acceptIdea(idea)}>
-          Ferman olsun
+          {t('Ferman olsun', 'So be it')}
         </button>
         <button className="gbtn gbtn--danger" onClick={() => void rejectIdea(idea)}>
-          <Icon.axe /> To the Cellat
+          <Icon.axe /> {t('Cellat’a ver', 'To the Executioner')}
         </button>
         <button className="gbtn gbtn--quiet" onClick={() => set({ idea: null })}>
-          Later
+          {t('Sonra', 'Later')}
         </button>
       </div>
     </aside>

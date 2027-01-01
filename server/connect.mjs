@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { configDir } from './claudeSource.mjs'
+import { refusal } from './tongues.mjs'
 
 export const ottomanHome = () => process.env.OTTOMAN_HOME ?? join(homedir(), '.ottoman')
 const RULE = 'mcp__empire'
@@ -23,7 +24,7 @@ function readSettings() {
   try {
     return JSON.parse(readFileSync(settingsFile(), 'utf8'))
   } catch {
-    throw Object.assign(new Error(`Claude Code's settings could not be read, so nothing was changed: ${settingsFile()}`), { status: 409 })
+    throw refusal(`Claude Code'un ayarları okunamadı, bu yüzden hiçbir şey değiştirilmedi: ${settingsFile()}`, `Claude Code's settings could not be read, so nothing was changed: ${settingsFile()}`)
   }
 }
 function writeSettings(s) {

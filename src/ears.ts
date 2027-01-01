@@ -1,4 +1,5 @@
 import { VOICE_API } from './env'
+import { lang, t } from './lang'
 // The microphone: opens on demand, closes by itself when the Sultan falls silent, and asks the server
 // what was said (server/voice.mjs). Nothing is recorded outside of that.
 
@@ -98,7 +99,7 @@ export async function record(onOpen: () => void): Promise<Blob | null> {
 }
 
 export async function transcribe(audio: Blob): Promise<string> {
-  const r = await fetch(`${API}/hear`, { method: 'POST', headers: { 'Content-Type': audio.type }, body: audio })
-  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `hearing failed: ${r.status}`)
+  const r = await fetch(`${API}/hear?lang=${lang()}`, { method: 'POST', headers: { 'Content-Type': audio.type }, body: audio })
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `${t('kulak cevap vermedi', 'hearing failed')}: ${r.status}`)
   return ((await r.json()) as { text: string }).text
 }

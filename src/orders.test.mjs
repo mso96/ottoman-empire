@@ -88,3 +88,30 @@ test('nothing leaves without a clear yes', () => {
   for (const s of ['Evet.', 'hadi gönder', 'Tamam, başlat', 'Olur olur', 'yes go ahead']) assert.ok(agreed(s), s)
   for (const s of ['', 'Ooo! Oha. Bak bak.', 'Hayır', 'gönderme', 'Dur bekle', 'Tamam mı?', "Don't send it", 'Evet değil']) assert.ok(!agreed(s), s)
 })
+
+test('the same in English', () => {
+  const o = (s) => { const h = understand(s, 'en'); return h.kind === 'order' ? [h.to, h.text] : h.to ? `${h.kind}:${h.to}` : h.kind }
+  assert.deepEqual(o('Architect Sinan, fix the button.'), ['mimar', 'Fix the button.'])
+  assert.deepEqual(o('Tell the Architect to fix the button'), ['mimar', 'Fix the button'])
+  assert.deepEqual(o('Call the Scribe and have him write it down'), ['katip', 'Write it down'])
+  assert.deepEqual(o('Hey Sinan, is the map done?'), ['mimar', 'Is the map done?'])
+  assert.deepEqual(o('Ask the Treasurer how much we made'), ['defterdar', 'How much we made'])
+  for (const s of ['Fix the report page', 'Write a status report', 'Let the button be red', 'Send the newsletter today']) assert.deepEqual(o(s), [null, s])
+  for (const s of ['Call the Architect', 'Architect, come here', 'Bring me the Architect']) assert.equal(o(s), 'summon:mimar', s)
+  for (const s of ['What did you do today?', 'So, what have you all been doing?', 'How are things going?', "What's new?", 'Any news?', 'Give me a report', 'Is it done?']) assert.equal(o(s), 'report', s)
+  assert.equal(o('How is it going, Architect?'), 'report:mimar')
+  for (const [s, k] of [['Who is working?', 'realm'], ['How much gold do I have?', 'gold'], ['Show me the treasury', 'gold'], ['Good evening everyone', 'greet'], ['Well done!', 'praise'], ['Enough', 'hush'], ['Call the council', 'divan'], ['Leave us', 'disperse'], ['Everyone, come back', 'gather'], ['You may go', 'dismiss'], ['Who is waiting?', 'petitions']]) assert.equal(o(s), k, s)
+  for (const s of ['So be it.', 'Go ahead', 'Of course', 'I approve', 'Sure, send it']) assert.equal(verdict(s), 'yes', s)
+  for (const s of ["Don't send it", 'Never mind', 'Forget it', 'Do not do it']) assert.equal(verdict(s), 'no', s)
+  for (const s of ['Yes but run the tests first', 'No, make it blue', 'Start the server']) assert.equal(verdict(s), null, s)
+  assert.ok(agreed('go ahead and send it') && !agreed('do not send it') && !agreed('never mind'))
+  assert.ok(isQuestion('What is the price') && !isQuestion('Run the tests') && asksState('How is the map app going?') && !asksState('What is the price?'))
+  const a = (seat, workspace, status = 'idle') => ({ seat, workspace, title: workspace, agent: 'Claude', status, away: false })
+  const all = [a('mimar', 'palace', 'working'), a('muneccim', 'new-build', 'done'), a(null, 'micro')]
+  const c = (s) => { const r = sentenceOf(s, all); return r && [r.act, ...r.on.map((x) => x.workspace)] }
+  assert.deepEqual(c("Off with the Architect's head!"), ['head', 'palace'])
+  assert.deepEqual(c('Executioner, get rid of the new build'), ['remove', 'new-build'])
+  assert.deepEqual(c('Send micro away'), ['remove', 'micro'])
+  assert.deepEqual(c('Remove everyone at rest'), ['remove', 'micro'])
+  for (const s of ['Stop the music', 'Remove the button', 'Executioner, run the tests']) assert.equal(c(s), null, s)
+})

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { toggleEar } from '../command'
 import { canTalk, endTalk, toggleTalk } from '../live'
@@ -12,7 +13,7 @@ export function MicButton() {
   const live = useCourt((s) => s.live)
   const ears = useCourt((s) => s.ear)
   const state = live === 'on' ? 'open' : live === 'opening' ? 'asking' : ears
-  const hidden = useCourt((s) => s.letterbox || !s.ready || (s.live === 'off' && (s.fermanOpen || s.showHelp || s.showSetup)))
+  const hidden = useCourt((s) => s.letterbox || !s.ready || (s.live === 'off' && (s.fermanOpen || s.showHelp || s.showSetup || !!s.knock)))
   const deciding = useCourt((s) => !!s.order || !!s.petition?.yesNo)
   const note = useCourt((s) => s.earNote)
   const set = useCourt((s) => s.set)
@@ -47,11 +48,11 @@ export function MicButton() {
       {state === 'off' && note && (
         <div className="mic__note" role="alert">
           {note}
-          <button onClick={() => set({ earNote: null })}>OK</button>
+          <button onClick={() => set({ earNote: null })}>{t('Tamam', 'OK')}</button>
         </div>
       )}
-      {state !== 'off' && <p aria-live="polite">{state === 'thinking' ? 'One moment…' : state === 'asking' ? live === 'opening' ? 'The court is listening in…' : 'Allow the microphone' : live === 'on' ? 'Speak freely' : deciding ? 'Say evet or hayır' : 'Speak, Hünkârım'}</p>}
-      <button className="mic__button" onClick={speak} disabled={live === 'off' && (state === 'thinking' || state === 'asking')} aria-label={state === 'open' ? 'Stop talking' : 'Talk with the court'} title="Talk with the court (M)">
+      {state !== 'off' && <p aria-live="polite">{state === 'thinking' ? t('Bir an…', 'One moment…') : state === 'asking' ? (live === 'opening' ? t('Saray kulak kesiliyor…', 'The court is listening in…') : t('Mikrofona izin verin', 'Allow the microphone')) : live === 'on' ? t('Rahatça konuşun', 'Speak freely') : deciding ? t('Evet ya da hayır deyin', 'Say yes or no') : t('Buyurun, Hünkârım', 'Speak, my Sultan')}</p>}
+      <button className="mic__button" onClick={speak} disabled={live === 'off' && (state === 'thinking' || state === 'asking')} aria-label={state === 'open' ? t('Konuşmayı bitir', 'Stop talking') : t('Sarayla konuş', 'Talk with the court')} title={t('Sarayla konuş (M)', 'Talk with the court (M)')}>
         <span ref={ring} />
         <Icon.mic />
       </button>

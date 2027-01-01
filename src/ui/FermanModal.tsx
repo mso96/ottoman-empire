@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AGENTS, AGENT_BY_ID } from '../data/agents'
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { sealFerman } from '../controller'
 import { sound } from '../audio/ambience'
@@ -53,12 +54,12 @@ export function FermanModal() {
 
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && stage === 'write' && set({ fermanOpen: false })}>
-      <div className={`ferman ferman--${stage}`} role="dialog" aria-label="Write a ferman">
+      <div className={`ferman ferman--${stage}`} role="dialog" aria-label={t('Ferman yaz', 'Write a decree')}>
         <div className="ferman__paper">
           <div className="ferman__crown">۞</div>
-          <h2>Ferman</h2>
-          <p className="ferman__lede">By order of the Sultan, to</p>
-          <div className="ferman__to" role="radiogroup" aria-label="Recipient">
+          <h2>{t('Ferman', 'Decree')}</h2>
+          <p className="ferman__lede">{t('Sultan’ın emridir. Kime:', 'By order of the Sultan, to')}</p>
+          <div className="ferman__to" role="radiogroup" aria-label={t('Kime', 'To whom')}>
             {takers.map((a) => (
               <button key={a.id} role="radio" aria-checked={to === a.id} className={to === a.id ? 'on' : ''} onClick={() => setTo(a.id)} disabled={stage !== 'write'}>
                 <Crest id={a.id} size={22} />
@@ -70,7 +71,7 @@ export function FermanModal() {
             ref={area}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={`What shall the ${target.title} do?`}
+            placeholder={t(`${target.title} ne yapsın?`, `What shall ${target.to} do?`)}
             rows={4}
             disabled={stage !== 'write'}
             onKeyDown={(e) => {
@@ -79,10 +80,10 @@ export function FermanModal() {
           />
           <div className="ferman__foot">
             <small>
-              {real ? `Sealed and sent as your message to ${real.name}.` : `Sealed with wax and handed to the ${target.title}, ${target.role}.`}
+              {real ? t(`Mühürlenir ve ${real.name} ajanına sizin sözünüz olarak gider.`, `Sealed and sent as your message to ${real.name}.`) : t(`Mumla mühürlenir ve ${target.to} verilir: ${target.role}.`, `Sealed with wax and handed to ${target.to}, ${target.role}.`)}
             </small>
             <button className="gbtn gbtn--wax" onClick={seal} disabled={!text.trim() || !takers.length || stage !== 'write'}>
-              Seal it
+              {t('Mühürle', 'Seal it')}
             </button>
           </div>
           <div className="ferman__seal">

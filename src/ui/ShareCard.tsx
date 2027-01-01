@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { AGENT_BY_ID } from '../data/agents'
 import { fermanCard } from '../share'
@@ -26,29 +27,29 @@ export function ShareCard() {
   }, [sealed])
   if (!sealed) return null
   const a = AGENT_BY_ID[sealed.to]
-  const text = `By decree of the Sultan, to the ${a?.title}: “${sealed.text}” 📜`
+  const text = t(`Sultan’ın fermanıdır, ${a?.to}: “${sealed.text}” 📜`, `By decree of the Sultan, to ${a?.to}: “${sealed.text}” 📜`)
   const close = () => set({ sealed: null })
   return (
     <div className="scrim scrim--soft" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="sharecard gold" role="dialog" aria-label="Share the ferman">
-        <button className="x" onClick={close} aria-label="Close">
+      <div className="sharecard gold" role="dialog" aria-label={t('Fermanı paylaş', 'Share the decree')}>
+        <button className="x" onClick={close} aria-label={t('Kapat', 'Close')}>
           <Icon.close />
         </button>
-        <p className="eyebrow">Ferman sealed</p>
-        <div className="sharecard__img">{url ? <img src={url} alt={`Ferman to the ${a?.title}: ${sealed.text}`} /> : <span className="spinner" />}</div>
+        <p className="eyebrow">{t('Ferman mühürlendi', 'Decree sealed')}</p>
+        <div className="sharecard__img">{url ? <img src={url} alt={t(`Ferman, ${a?.to}: ${sealed.text}`, `Decree to ${a?.to}: ${sealed.text}`)} /> : <span className="spinner" />}</div>
         <div className="sharecard__row">
           <button
             className="gbtn gbtn--main"
             disabled={!url}
-            onClick={async () => url && setNote((await shareOrDownload(url, `ferman-${sealed.id}.png`, 'image/png', text)) === 'downloaded' ? 'Saved to your downloads.' : '')}
+            onClick={async () => url && setNote((await shareOrDownload(url, `ferman-${sealed.id}.png`, 'image/png', text)) === 'downloaded' ? t('İndirilenlere kaydedildi.', 'Saved to your downloads.') : '')}
           >
-            Share picture
+            {t('Resmi paylaş', 'Share picture')}
           </button>
           <button className="gbtn" onClick={() => tweet(text)}>
-            Post on X
+            {t('X’te paylaş', 'Post on X')}
           </button>
           <button className="gbtn gbtn--quiet" onClick={close}>
-            Done
+            {t('Tamam', 'Done')}
           </button>
         </div>
         {note && <small className="muted">{note}</small>}

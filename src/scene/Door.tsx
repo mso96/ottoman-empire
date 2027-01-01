@@ -10,7 +10,8 @@ import type { Area } from '../store'
 /** A tall gilded double door with the tughra over it. Faces local +z. Walk up and press E, or click. */
 export function Door({ to, position, rotation, plain = false }: { to: Area; position: [number, number, number]; rotation: number; plain?: boolean }) {
   const set = useCourt((s) => s.set)
-  const metal = plain ? M.iron() : M.gold()
+  const metal = plain ? M.blackIron() : M.gold()
+  const frame = plain ? M.darkMarble() : M.gold()
   const studs = useMemo(() => {
     const out: [number, number][] = []
     for (let x = -1.05; x <= 1.06; x += 0.35) if (Math.abs(x) > 0.1) for (let y = 0.35; y < 3.3; y += 0.42) if (Math.hypot(Math.abs(x) - 0.62, y - 2.45) > (plain ? 0 : 0.5)) out.push([x, y])
@@ -37,12 +38,17 @@ export function Door({ to, position, rotation, plain = false }: { to: Area; posi
         goThroughDoor()
       }}
     >
-      <mesh material={M.wood()} position={[0, 1.75, 0]}>
+      <mesh material={plain ? M.oldOak() : M.wood()} position={[0, 1.75, 0]}>
         <boxGeometry args={[2.5, 3.5, 0.12]} />
       </mesh>
-      <mesh material={M.dark()} position={[0, 1.75, 0.065]}>
-        <boxGeometry args={[0.03, 3.5, 0.01]} />
+      <mesh material={to === 'cellat' ? M.fireglow() : M.dark()} position={[0, 1.75, 0.065]}>
+        <boxGeometry args={[to === 'cellat' ? 0.012 : 0.03, 3.5, 0.01]} />
       </mesh>
+      {to === 'cellat' && (
+        <mesh material={M.fireglow()} position={[0, 0.03, 0.065]}>
+          <boxGeometry args={[2.46, 0.022, 0.01]} />
+        </mesh>
+      )}
       {/* each leaf: a gilded frame and a medallion */}
       {[-0.62, 0.62].map((x) => (
         <group key={x} position={[x, 0, 0.075]}>
@@ -73,11 +79,11 @@ export function Door({ to, position, rotation, plain = false }: { to: Area; posi
         <mesh key={`${x}:${y}`} geometry={stud} material={metal} position={[x, y, 0.08]} />
       ))}
       {[-1.42, 1.42].map((x) => (
-        <mesh key={x} material={metal} position={[x, 1.85, 0.08]}>
+        <mesh key={x} material={frame} position={[x, 1.85, 0.08]}>
           <boxGeometry args={[0.3, 3.7, 0.24]} />
         </mesh>
       ))}
-      <mesh material={metal} position={[0, 3.66, 0.08]}>
+      <mesh material={frame} position={[0, 3.66, 0.08]}>
         <boxGeometry args={[3.14, 0.34, 0.28]} />
       </mesh>
       {!plain && (
@@ -87,7 +93,7 @@ export function Door({ to, position, rotation, plain = false }: { to: Area; posi
       </mesh>
       )}
       {[-0.18, 0.18].map((x) => (
-        <mesh key={x} material={plain ? M.iron() : M.brass()} position={[x, 1.5, 0.12]}>
+        <mesh key={x} material={plain ? metal : M.brass()} position={[x, 1.5, 0.12]}>
           <torusGeometry args={[0.11, 0.022, 10, 24]} />
         </mesh>
       ))}

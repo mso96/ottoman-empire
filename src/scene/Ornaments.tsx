@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Suspense, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { asset } from '../env'
 import { HALL } from '../data/hall'
 import { M, lampGlass } from './materials'
 import { art } from './art'
@@ -120,7 +121,7 @@ function Crystal({ at, radius = 1.9, chain = 4 }: { at: [number, number, number]
 
 /** A downloaded model scaled to `height`, standing with its base at the given point. */
 export function Prop({ name, height, at, rot = 0 }: { name: string; height: number; at: [number, number, number]; rot?: number }) {
-  const { scene } = useGLTF(`/props/${name}/${name}.gltf`)
+  const { scene } = useGLTF(asset(`/props/${name}/${name}.gltf`))
   const { object, scale, lift } = useMemo(() => {
     const object = scene.clone(true)
     object.traverse((o) => {

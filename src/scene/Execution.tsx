@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { BLOCK, BLOCK_TOP } from '../data/chamber'
 import { SLOWMO } from '../motion'
+import { asset } from '../env'
 import { useCourt } from '../store'
 import { pbr, radial } from './textures'
 import { warrant } from './Chamber'
@@ -11,7 +12,7 @@ import { warrant } from './Chamber'
 // The condemned at the block. He carries the idea's name on the parchment nailed below him; when the axe
 // lands his head parts from him, falls off the block and rolls. The model is tools/characters/condemned.py.
 
-const URL = '/models/mahkum.glb'
+const URL = asset('/models/mahkum.glb')
 const N = 90
 const HEAD_R = 0.105
 /** how it comes to rest: on its cheek, the face to the camera */
@@ -161,4 +162,4 @@ export function Execution() {
     </>
   )
 }
-useGLTF.preload(URL)
+if (useCourt.getState().unlocked) useGLTF.preload(URL)

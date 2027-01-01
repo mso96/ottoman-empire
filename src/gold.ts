@@ -1,3 +1,6 @@
+import { DEMO } from './env'
+import { locale, t } from './lang'
+import { DEMO_SAY } from './phrases'
 import type { AgentSnapshot } from './types'
 import { court } from './bridge'
 import { useCourt } from './store'
@@ -127,7 +130,7 @@ export function watchChest() {
 export function settleGold(say: (id: string, line: string) => Promise<void>, quiet: boolean) {
   const s = S()
   const more = s.gold ? counted - s.gold : 0
-  if ((!waiting && more < HANDFUL) || s.area !== 'hall' || s.letterbox || s.showHelp || document.hidden || s.pour) return
+  if ((!waiting && more < HANDFUL) || s.area !== 'hall' || s.letterbox || s.opening || s.showHelp || s.knock || document.hidden || s.pour) return
   const n = waiting
   waiting = 0
   const before = ledger.total - n
@@ -145,13 +148,20 @@ export function settleGold(say: (id: string, line: string) => Promise<void>, qui
     setTimeout(() => {
       sound.davul()
       AGENTS.filter((a) => a.id !== 'cellat').forEach((a) => act(a.id, 'bow', 1.8))
-      void say('sadrazam', `${round} iş tamamlandı, Hünkârım! Hazineniz dolup taşıyor.`)
+      void say('sadrazam', DEMO ? DEMO_SAY.full() : t(`${round} iş tamamlandı, Hünkârım! Hazineniz dolup taşıyor.`, `${round} jobs are done, my Sultan! Your treasury overflows.`))
     }, 3300)
 }
 
-const tr = new Intl.NumberFormat('tr', { maximumFractionDigits: 1 })
-const inWords = (n: number) => (n >= 1e9 ? `${tr.format(n / 1e9)} milyar` : n >= 1e6 ? `${tr.format(n / 1e6)} milyon` : n >= 1e3 ? `${tr.format(Math.round(n / 1e3))} bin` : String(n))
+const inWords = (n: number) => {
+  const say = (x: number) => x.toLocaleString(locale(), { maximumFractionDigits: 1 })
+  return n >= 1e9 ? `${say(n / 1e9)} ${t('milyar', 'billion')}` : n >= 1e6 ? `${say(n / 1e6)} ${t('milyon', 'million')}` : n >= 1e3 ? `${say(Math.round(n / 1e3))} ${t('bin', 'thousand')}` : String(n)
+}
 export function goldLine() {
+  if (DEMO) return DEMO_SAY.treasury()
   const g = S().gold
-  return `Hazinenizde ${inWords(g)} altın var, Hünkârım.${today ? ` Bugün ${inWords(today)} altın girdi.` : ''}${ledger.total ? ` Bu sarayda ${ledger.total} iş bitti.` : ''}`
+  const jobs = ledger.total
+  return t(
+    `Hazinenizde ${inWords(g)} altın var, Hünkârım.${today ? ` Bugün ${inWords(today)} altın girdi.` : ''}${jobs ? ` Bu sarayda ${jobs} iş bitti.` : ''}`,
+    `Your treasury holds ${inWords(g)} pieces of gold, my Sultan.${today ? ` ${inWords(today)} came in today.` : ''}${jobs ? ` ${jobs} ${jobs === 1 ? 'job has' : 'jobs have'} been finished in this palace.` : ''}`,
+  )
 }

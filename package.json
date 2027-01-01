@@ -1,7 +1,7 @@
 {
   "name": "ottoman-empire",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "node --test server/*.test.mjs src/*.test.mjs",
+    "demo": "tsc -b && vite build --mode demo --outDir dist-demo && node tools/slim.mjs dist-demo --site",
     "pack:slim": "npm run build && node tools/slim.mjs",
     "prepack": "npm run pack:slim",
     "palace": "npm run build && node bin/ottoman.mjs"

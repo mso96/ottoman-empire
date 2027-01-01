@@ -1,4 +1,7 @@
-import { VOICE_API } from './env'
+import { DEMO, VOICE_API } from './env'
+import { lineId } from './demoLines'
+import { lang, useLang } from './lang'
+import recorded from './demoVoices.json'
 import { AGENT_BY_ID } from './data/agents'
 import { motion } from './motion'
 import { sound } from './audio/ambience'
@@ -15,13 +18,20 @@ if (synth) {
   synth.addEventListener?.('voiceschanged', load)
 }
 
+useLang.subscribe((now, before) => {
+  if (now.lang !== before.lang) hush()
+})
+
 export function setVoiceEnabled(v: boolean) {
   enabled = v
   if (!v) hush()
 }
 
-/** Real agents answer in the user's language, often Turkish. Palace words alone do not count. */
-const isTurkish = (text: string) => (text.replace(/Hünkârım|Kâtip|Müneccimbaşı/g, '').match(/[ğışçöüİĞŞÇÖÜ]/g)?.length ?? 0) > 2
+/** The palace speaks its own language, but a real agent may have written in the other one. */
+const isTurkish = (text: string) => {
+  const letters = text.match(/[ğışçöüİĞŞÇÖÜ]/g)?.length ?? 0
+  return lang() === 'tr' ? letters > 0 || !/(?:^|\s)(?:the|is|are|and|you|to|of)(?=\s)/i.test(text) : letters > 2
+}
 
 function pickVoice(turkish: boolean) {
   if (turkish) {
@@ -73,7 +83,8 @@ export async function speak(id: string, text: string): Promise<void> {
   if (stopped) return
   if (!enabled) return timed(id, text)
   if (cut === stop) cut = null
-  if (!line) return browserVoice(id, text)
+  // on the web page a line that was not recorded is only written
+  if (!line) return DEMO ? timed(id, text) : browserVoice(id, text)
   return new Promise((resolve) => {
     const src = sound.voice(line.buffer, line.gain, () => finish())
     // no click on the page yet: browsers allow no sound, so the subtitle does the talking
@@ -119,7 +130,7 @@ const API = VOICE_API
 const lines = new Map<string, Promise<Line | null>>()
 
 function fetchLine(id: string, text: string): Promise<Line | null> {
-  if (!API) return Promise.resolve(null)
+  if (DEMO ? !(recorded as string[]).includes(lineId(id, text)) : !API) return Promise.resolve(null)
   const key = `${id}|${text}`
   let p = lines.get(key)
   if (!p) {
@@ -135,7 +146,7 @@ function fetchLine(id: string, text: string): Promise<Line | null> {
 }
 
 async function load(id: string, text: string): Promise<Line> {
-  const r = await fetch(API!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who: id, text }) })
+  const r = DEMO ? await fetch(`/voices/${lineId(id, text)}.json`) : await fetch(API!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who: id, text }) })
   if (!r.ok) throw new Error(`voice ${r.status}`)
   const j = (await r.json()) as { audio: string; chars: string[]; starts: number[]; ends: number[] }
   const buffer = await sound.decode(Uint8Array.from(atob(j.audio), (c) => c.charCodeAt(0)).buffer)

@@ -2,8 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ottoman</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Ottoman Empire</title>
+    <meta name="description" content="Your AI agents, as the court of an Ottoman palace. You are the Sultan." />
+    <style>
+      html { background: #0d0a07 center / cover no-repeat; }
+    </style>
+    <script>
+      // the first picture is there before the palace is: the hall by day or by night (the sun as in src/scene/sun.ts)
+      ;(() => {
+        const d = new Date()
+        const hour = +(new URLSearchParams(location.search).get('time') ?? d.getHours() + d.getMinutes() / 60)
+        const half = 6 + 1.5 * Math.cos((2 * Math.PI * ((d - new Date(d.getFullYear(), 0, 0)) / 864e5 - 172)) / 365)
+        const at = '%BASE_URL%title/'
+        const still = `url(${at}${innerWidth / innerHeight < 0.8 ? 'tall' : 'wide'}-${Math.abs(hour - 12.9) < half ? 'day' : 'night'}.webp)`
+        const s = document.documentElement.style
+        s.backgroundImage = still
+        s.setProperty('--still', still)
+        s.setProperty('--tughra', `url(${at}tughra.webp)`)
+      })()
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700&family=Amiri:wght@400;700&display=swap" rel="stylesheet" />

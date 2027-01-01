@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { AGENT_BY_ID } from '../data/agents'
 
-const STATUS: Record<string, string> = { idle: 'At ease', working: 'Working', waiting: 'Awaits your word', done: 'Has finished' }
+const status = (): Record<string, string> => ({ idle: t('Dinleniyor', 'At ease'), working: t('Çalışıyor', 'Working'), waiting: t('Sözünüzü bekliyor', 'Awaits your word'), done: t('İşini bitirdi', 'Has finished') })
 
 /** A small gold-edged label that follows the pointer over a courtier. */
 export function HoverLabel() {
@@ -25,10 +26,10 @@ export function HoverLabel() {
         <>
           <b>{a.title}</b>
           <small>
-            {snap?.real?.name ?? `${a.epithet} · ${a.role}`}
+            {snap?.real?.name ?? a.role}
           </small>
-          <em className={`st st--${snap?.status ?? 'idle'}`}>{news ? 'Has news for you' : `${STATUS[snap?.status ?? 'idle']}${snap?.note ? ` · ${snap.note}` : ''}`}</em>
-          <i>Click to summon</i>
+          <em className={`st st--${snap?.status ?? 'idle'}`}>{news ? t('Size haberi var', 'Has news for you') : `${status()[snap?.status ?? 'idle']}${snap?.note ? ` · ${snap.note}` : ''}`}</em>
+          <i>{t('Çağırmak için tıklayın', 'Click to summon')}</i>
         </>
       )}
     </div>

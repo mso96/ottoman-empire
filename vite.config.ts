@@ -42,9 +42,25 @@ function voices(): Plugin {
   }
 }
 
+/** The web page says what a shared link shows (the picture is demo/preview.jpg, put there by tools/slim.mjs). */
+function preview(): Plugin {
+  let site = ''
+  return {
+    name: 'saray-preview',
+    config(_, { mode }) {
+      site = loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE ?? ''
+    },
+    transformIndexHtml() {
+      if (!site) return
+      const says = { type: 'website', url: `${site}/`, title: 'Ottoman Empire', description: 'Your AI agents are the court of an Ottoman palace. You are the Sultan.', image: `${site}/preview.jpg`, 'image:width': '1200', 'image:height': '630' }
+      return [...Object.entries(says).map(([k, content]) => ({ tag: 'meta', attrs: { property: `og:${k}`, content } })), { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }]
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), orca(), voices()],
-  server: { watch: { ignored: ['**/server/court.json', '**/server/.gold.json', '**/server/.live.json', '**/server/.voices/**'] } },
+  plugins: [react(), orca(), voices(), preview()],
+  server: { watch: { ignored: ['**/server/court.json', '**/server/.gold.json', '**/server/.live.json', '**/server/.voices/**', '**/dist/**', '**/dist-demo/**'] } },
   build: {
     chunkSizeWarningLimit: 2000,
   },

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { connector } from './connect.mjs'
 import { goldCounter } from './gold.mjs'
 import { fromPalace, json, orcaCourt } from './orcaCourt.mjs'
+import { langOf, refusal, why } from './tongues.mjs'
 import { vizier } from './vizier.mjs'
 import { courtVoice } from './voice.mjs'
 
@@ -45,7 +46,7 @@ export function palace(source, { home = process.env.OTTOMAN_HOME ?? join(homedir
   const court = orcaCourt(source, {
     file: join(home, 'court.json'),
     gold: goldCounter({ file: join(home, 'gold.json') }),
-    ask: (q, state) => (mind ? mind(q, state) : Promise.resolve(null)),
+    ask: (q, state, lang) => (mind ? mind(q, state, lang) : Promise.resolve(null)),
   })
 
   const reply = (res, code, data) => {
@@ -68,7 +69,7 @@ export function palace(source, { home = process.env.OTTOMAN_HOME ?? join(homedir
         if (gate && typeof body.comes === 'boolean') await (body.comes ? gate.connect() : gate.disconnect())
         if (body.ready) keep({ ready: true })
       } catch (e) {
-        return reply(res, e.status ?? 502, { error: e.message })
+        return reply(res, e.status ?? 502, { error: why(e, langOf(req)) })
       }
     }
     const agents = await source.list().then((l) => l.length, () => null)
@@ -108,6 +109,6 @@ export function palace(source, { home = process.env.OTTOMAN_HOME ?? join(homedir
 
 async function tryKey(name, key) {
   const r = await fetch(TRY[name].url, { headers: TRY[name].head(key), signal: AbortSignal.timeout(12_000) }).catch(() => null)
-  if (!r) throw Object.assign(new Error('The service could not be reached. Are you online?'), { status: 502 })
-  if (r.status === 401 || r.status === 403) throw Object.assign(new Error('This key is not accepted. Copy it again, without spaces.'), { status: 400 })
+  if (!r) throw refusal('Hizmete ulaşılamadı. İnternet bağlantınız açık mı?', 'The service could not be reached. Are you online?', 502)
+  if (r.status === 401 || r.status === 403) throw refusal('Bu anahtar kabul edilmedi. Boşluksuz olarak yeniden kopyalayın.', 'This key is not accepted. Copy it again, without spaces.', 400)
 }

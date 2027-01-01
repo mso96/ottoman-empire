@@ -8,3 +8,4 @@ server/court.json
 server/.voices/
 server/.gold.json
 server/.live.json
+dist-demo

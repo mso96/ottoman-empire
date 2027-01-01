@@ -39,8 +39,8 @@ export interface ChatMessage {
 
 export interface AgentDef {
   id: string
-  title: string // palace title, e.g. "Sadrazam"
-  epithet: string // English palace title, e.g. "Grand Vizier"
+  title: string // palace title: "Sadrazam", "Grand Vizier"
+  to: string // whom a word goes to: "Sadrazam'a", "the Grand Vizier"
   role: string // agent role, e.g. "Chief of Staff"
   duty: string
   /** Where they stand in the hall, metres (x, z). The throne is at the origin, the hall opens toward +z. */
@@ -60,7 +60,7 @@ export interface AgentSnapshot {
   note: string // short line under the badge
   report: Report
   chat: ChatMessage[]
-  /** in Turkish, what they answer to "what did you do today?" */
+  /** what they answer to "what did you do today?" */
   brief?: string
   /** The real agent behind the courtier; null when nobody is there. Left out by the mock court. */
   real?: { name: string; sessionId: string } | null

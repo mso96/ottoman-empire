@@ -3,6 +3,7 @@ import type { AgentSnapshot, ChatMessage, CourtEvent, DivanSummary, FermanDraft,
 /**
  * The only thing the palace knows about your agents.
  * MockCourt fakes it; HttpCourt talks to your server (see README "Connecting real agents").
+ * What it writes itself is in the language of the palace (src/lang.ts); the agents' own words stay as they are.
  */
 export interface CourtBridge {
   readonly name: string
@@ -13,7 +14,7 @@ export interface CourtBridge {
   /** A sealed decree. The agent should start working on it. */
   issueFerman(ferman: FermanDraft): Promise<{ id: string }>
   /** Run the council meeting and return what was said. */
-  holdDivan(tongue?: 'tr'): Promise<DivanSummary>
+  holdDivan(): Promise<DivanSummary>
   /** The Kâtip's next idea, or null when he has none. */
   nextIdea(): Promise<Idea | null>
   /** The Sultan accepted ("Ferman olsun") or rejected (handed to the Cellat) an idea. */

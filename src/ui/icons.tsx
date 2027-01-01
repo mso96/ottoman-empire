@@ -81,6 +81,12 @@ export const Icon = {
       <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01" />
     </svg>
   ),
+  lock: () => (
+    <svg {...s}>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v1.5" />
+    </svg>
+  ),
   axe: () => (
     <svg {...s}>
       <path d="M14 4l6 6M4 20l9-9" />

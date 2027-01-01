@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { asset } from '../env'
 
 // Real CC0 2K PBR sets (Poly Haven) in public/tex2k; Ottoman patterns are painted
 // at 2K on canvases, each with a height-derived normal map so they catch the light.
@@ -14,7 +15,7 @@ function load(url: string, rx: number, ry: number, color: boolean) {
   const key = `${url}|${rx}|${ry}`
   let t = cache.get(key)
   if (!t) {
-    t = loader.load(url)
+    t = loader.load(asset(url))
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(rx, ry)
     t.anisotropy = maxAniso

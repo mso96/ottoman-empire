@@ -1,4 +1,6 @@
-import { SOURCE } from './env'
+import { DEMO, SOURCE } from './env'
+import { lang, listed, t, useLang } from './lang'
+import { DEMO_SAY, SAY } from './phrases'
 import { court } from './bridge'
 import { useCourt } from './store'
 import { AGENT_BY_ID } from './data/agents'
@@ -6,7 +8,7 @@ import { act } from './motion'
 import { sound } from './audio/ambience'
 import { hush } from './voice'
 import { canHear, closeEar, ear, record, transcribe } from './ears'
-import { alreadySaid, asksState, concerned, isQuestion, lower, sentenceOf, understand, type Heard, verdict, withoutNo } from './orders'
+import { alreadySaid, asksState, concerned, isQuestion, sentenceOf, understand, type Heard, verdict, withoutNo } from './orders'
 import { busy, execute, setMuted, disperse, dismiss, holdDivan, reassemble, say, sealFerman, sendChat, sultanSaid, summon } from './controller'
 import { goldLine, noPayFor, settleGold, since, watchChest } from './gold'
 import type { Petition, Subject } from './types'
@@ -16,9 +18,8 @@ import type { Petition, Subject } from './types'
 
 const S = () => useCourt.getState()
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const turkish = (s: string) => /[ğışçöü]|(^|\s)(m[iıuü]|ve|bir|bu|için|ile|ne|neler|naber|rapor|verin|anlat|anlatın|selam|merhaba|aferin|bravo|harika|eyvallah|durum|kim|sus|susun)(?=[\s?.,]|$)/.test(lower(s))
-/** Pick the line in the language of what is talked about. */
-const inTongue = (about: string, tr: string, en: string) => (turkish(about) ? tr : en)
+/** the device that listened, when there is something to say about it */
+const heardFrom = () => (ear.device ? t(` (“${ear.device}”)`, ` from “${ear.device}”`) : '')
 
 /** the microphone was used, so answers may be spoken too */
 let byVoice = false
@@ -52,7 +53,7 @@ async function listen(pressed = false, again = false) {
   try {
     const audio = await record(() => S().set({ ear: 'open' }))
     if (!audio) {
-      if (pressed && !calledOff) S().set({ earNote: `I heard nothing${ear.device ? ` from “${ear.device}”` : ''}. Is that the microphone you speak into?` })
+      if (pressed && !calledOff) S().set({ earNote: t(`Hiçbir şey duymadım${heardFrom()}. Konuştuğunuz mikrofon bu mu?`, `I heard nothing${heardFrom()}. Is that the microphone you speak into?`) })
       return
     }
     S().set({ ear: 'thinking' })
@@ -65,11 +66,11 @@ async function listen(pressed = false, again = false) {
       earNote:
         name === 'NotAllowedError'
           ? inOrca
-            ? "The microphone is not allowed here. Press again and choose Allow. If nothing asks: open " + location.host + " in Chrome or Safari."
-            : 'The microphone is not allowed for this page. Allow it from the icon beside the address, then press again.'
+            ? t(`Burada mikrofona izin yok. Bir daha basıp “İzin ver”i seçin. Soran olmazsa ${location.host} adresini Chrome ya da Safari’de açın.`, `The microphone is not allowed here. Press again and choose Allow. If nothing asks: open ${location.host} in Chrome or Safari.`)
+            : t('Bu sayfada mikrofona izin yok. Adresin yanındaki simgeden izin verin, sonra yeniden basın.', 'The microphone is not allowed for this page. Allow it from the icon beside the address, then press again.')
           : name === 'NotFoundError'
-            ? 'This computer has no microphone.'
-            : `I could not hear: ${message}`,
+            ? t('Bu bilgisayarda mikrofon yok.', 'This computer has no microphone.')
+            : `${t('Duyamadım', 'I could not hear')}: ${message}`,
     })
     return
   } finally {
@@ -79,7 +80,7 @@ async function listen(pressed = false, again = false) {
   if (text) await heard(text)
   // noise only: stay open once more before troubling the Sultan
   else if (pressed && !again) await listen(true, true)
-  else if (pressed) S().set({ earNote: `I heard sound but no words${ear.device ? ` from “${ear.device}”` : ''}. Come closer, or choose another microphone.` })
+  else if (pressed) S().set({ earNote: t(`Ses var ama söz duymadım${heardFrom()}. Yaklaşın ya da başka bir mikrofon seçin.`, `I heard sound but no words${heardFrom()}. Come closer, or choose another microphone.`) })
 }
 
 /** Listen again after the court has spoken, but only in a conversation that began by voice. */
@@ -108,22 +109,22 @@ export async function heard(text: string) {
     if (v === 'yes') return sendOrder()
     if (v === 'no') return cancelOrder()
     const fixed = withoutNo(text)
-    const u = understand(fixed)
+    const u = understand(fixed, lang())
     if (u.kind === 'summon') return propose(u.to, order.text)
-    if (u.kind !== 'order') return court_(u, text)
+    if (u.kind !== 'order') return court_(u)
     // "to whom?" answered with the name of the work
     const named = order.to ? null : (u.to ?? whose(fixed))
     if (named && fixed.split(/\s+/).length <= 3) return propose(named, order.text)
     return propose(u.to ?? order.to, u.text, u.to && u.to !== order.to ? undefined : order.answers)
   }
   if (await toTheCellat(text)) return
-  const u = understand(text)
+  const u = understand(text, lang())
   if (petition) {
     if (v && petition.yesNo) return answer(v)
     if (u.kind === 'order' && (!u.to || u.to === petition.agentId)) return propose(petition.agentId, v ? text : u.text, petition)
   }
   if (u.kind === 'summon') return void summon(u.to)
-  if (u.kind !== 'order') return court_(u, text)
+  if (u.kind !== 'order') return court_(u)
   if (v) return // a stray yes with nothing to answer
   // whoever's work it is comes, also when somebody else is standing here
   const to = u.to ?? whose(u.text) ?? S().audienceId
@@ -148,29 +149,29 @@ async function reply(id: string, text: string) {
   if (!a || id === 'sadrazam' || a.real === null) return propose(id, text)
   if (asksState(text)) {
     dropMatter()
-    return void summon(id, tellOf(id, text))
+    return void summon(id, tellOf(id))
   }
   const line = alreadySaid(text, a.chat.filter((m) => m.from === 'agent').map((m) => m.text))
-  if (!line) return propose(id, text, undefined, inTongue(text, 'Bunu henüz konuşmadık, Hünkârım. Ajana sorayım mı?', 'We have not spoken of that yet, Hünkârım. Shall I ask the agent?'))
+  if (!line) return propose(id, text, undefined, t('Bunu henüz konuşmadık, Hünkârım. Ajana sorayım mı?', 'We have not spoken of that yet, my Sultan. Shall I ask the agent?'))
   const short = line.length > 260 ? `${line.slice(0, 258).replace(/\s+\S*$/, '')}…` : line
-  return propose(id, text, undefined, inTongue(text, `Hünkârım, en son şunu söylemiştim: ${short} Ajana bir daha sorayım mı?`, `Hünkârım, this is what I last said: ${short} Shall I ask the agent again?`))
+  return propose(id, text, undefined, t(`Hünkârım, en son şunu söylemiştim: ${short} Ajana bir daha sorayım mı?`, `My Sultan, this is what I last said: ${short} Shall I ask the agent again?`))
 }
 
-/** Their own account of the work, in the language it was asked in. */
-function tellOf(id: string, about: string) {
+/** Their own account of the work. */
+function tellOf(id: string) {
   const a = S().agents[id]
-  return inTongue(about, `Hünkârım. ${a?.brief ?? a?.report.summary ?? ''}`, `Hünkârım. ${a?.report.summary ?? ''}`)
+  return SAY.hail(a?.brief ?? a?.report.summary ?? '')
 }
 
-async function court_(u: Exclude<Heard, { kind: 'order' | 'summon' }>, text: string) {
+async function court_(u: Exclude<Heard, { kind: 'order' | 'summon' }>) {
   const { kind } = u
   const one = u.kind === 'report' ? (u.to ?? S().audienceId) : null
   dropMatter()
-  if (kind === 'report') return one ? void summon(one, tellOf(one, text)) : void holdDivan(turkish(text) ? 'tr' : undefined)
+  if (kind === 'report') return one ? void summon(one, tellOf(one)) : void holdDivan()
   if (kind === 'gold') return void showGold()
-  if (kind === 'realm') return void summon('sadrazam', tellOf('sadrazam', text))
-  if (kind === 'greet') return void say(S().audienceId ?? 'sadrazam', inTongue(text, 'Sağ olun, Hünkârım. Emrinizdeyiz.', 'Long life to you, Hünkârım. We are at your service.'))
-  if (kind === 'praise') return void say(S().audienceId ?? 'sadrazam', inTongue(text, 'Sizin sayenizde, Hünkârım.', 'By your grace, Hünkârım.'))
+  if (kind === 'realm') return void summon('sadrazam', tellOf('sadrazam'))
+  if (kind === 'greet') return void say(S().audienceId ?? 'sadrazam', t('Sağ olun, Hünkârım. Emrinizdeyiz.', 'Long life to you, my Sultan. We are at your service.'))
+  if (kind === 'praise') return void say(S().audienceId ?? 'sadrazam', t('Sizin sayenizde, Hünkârım.', 'By your grace, my Sultan.'))
   if (kind === 'hush') {
     hush()
     S().set({ caption: null })
@@ -189,7 +190,7 @@ export async function propose(to: string | null, text: string, answers?: Petitio
   const mine = ++matter
   if (!to) {
     S().set({ order: { to: null, text }, petition: null, sentence: null })
-    await say('sadrazam', inTongue(text, 'Kime buyurdunuz, Hünkârım?', 'To whom, Hünkârım?'))
+    await say('sadrazam', t('Kime buyurdunuz, Hünkârım?', 'To whom, my Sultan?'))
     return listenBack(mine)
   }
   // the Sadrazam carries no work of his own: he only answers
@@ -200,13 +201,13 @@ export async function propose(to: string | null, text: string, answers?: Petitio
   }
   if (S().agents[to]?.real === null && !answers) {
     S().set({ order: null, petition: null })
-    await summon(to, inTongue(text, 'Hünkârım, arkamda henüz bir ajan yok. Bir ajan başlatın, taşıyayım.', 'Hünkârım, no agent stands behind me yet. Start an agent and I will carry it.'))
+    await summon(to, t('Hünkârım, arkamda henüz bir ajan yok. Bir ajan başlatın, taşıyayım.', 'My Sultan, no agent stands behind me yet. Start an agent and I will carry it.'))
     return
   }
   const shown = { to, text, answers }
   S().set({ order: shown, petition: null, sentence: null })
   // the words are on the paper: nobody reads the Sultan's own words back to him
-  const heardOut = await summon(to, spoken ?? inTongue(text, answers ? 'Cevabınızı ileteyim mi, Hünkârım?' : 'Hemen başlatayım mı, Hünkârım?', answers ? 'Shall I pass it on, Hünkârım?' : 'Shall I begin, Hünkârım?'))
+  const heardOut = await summon(to, spoken ?? (answers ? t('Cevabınızı ileteyim mi, Hünkârım?', 'Shall I pass it on, my Sultan?') : t('Hemen başlatayım mı, Hünkârım?', 'Shall I begin, my Sultan?')))
   if (heardOut && S().order === shown) await listenBack(mine)
 }
 
@@ -218,7 +219,7 @@ export async function sendOrder() {
   if (o.answers) return sendAnswer(o.answers, o.text.trim(), true)
   matter++
   S().set({ order: null })
-  if (await sealFerman(o.to, o.text.trim(), { share: false, spoken: inTongue(o.text, 'Emredersiniz, Hünkârım! Bitince huzurunuza gelirim.', 'As you command, Hünkârım! I will come when it is done.') })) awaited.add(o.to)
+  if (await sealFerman(o.to, o.text.trim(), { share: false, spoken: t('Emredersiniz, Hünkârım! Bitince huzurunuza gelirim.', 'As you command, my Sultan! I will come when it is done.') })) awaited.add(o.to)
   if (S().audienceId === o.to && !S().order) dismiss()
 }
 
@@ -235,11 +236,11 @@ export async function sendQuietly() {
       await court.answerPetition(p.id, o.text.trim())
       id = p.id
       S().set({ petitions: S().petitions.filter((x) => x.id !== p.id) })
-      S().setStatus(o.to, 'working', 'On your answer')
+      S().setStatus(o.to, 'working', t('Cevabınız üzerine çalışıyor', 'On your answer'))
       sound.seal()
       act(o.to, 'bow', 1.4)
     } catch (e) {
-      S().pushNews({ agentId: o.to, title: 'The answer did not arrive', body: (e as Error).message, kind: 'notice' })
+      S().pushNews({ agentId: o.to, title: t('Cevap ulaşmadı', 'The answer did not arrive'), body: (e as Error).message, kind: 'notice' })
     }
   } else id = await sealFerman(o.to, o.text.trim(), { share: false, spoken: '' })
   if (id) awaited.add(o.to)
@@ -256,7 +257,7 @@ export async function cancelOrder() {
   if (o.answers) return
   const who = o.to ?? 'sadrazam'
   if (S().live === 'on') return S().audienceId === who ? dismiss() : undefined
-  await say(who, inTongue(o.text, 'Nasıl isterseniz, Hünkârım.', 'As you wish, Hünkârım.'))
+  await say(who, t('Nasıl isterseniz, Hünkârım.', 'As you wish, my Sultan.'))
   if (S().audienceId === who && !S().order) dismiss()
 }
 
@@ -290,14 +291,14 @@ export async function toTheCellat(text: string) {
     const mine = ++matter
     S().set({ order: null, petition: null, sentence: null })
     const several = s.unclear.length && S().subjects.length > 0
-    void summon('cellat', several ? inTongue(text, `"${s.unclear.join(', ')}" kimdir, bilemedim Hünkârım. Listeden gösterin.`, `I am not sure who "${s.unclear.join(', ')}" is, Hünkârım. Show me on the list.`) : inTongue(text, 'Kimi, Hünkârım? Listeden gösterin.', 'Whom, Hünkârım? Show me on the list.')).then(() => mine === matter && S().audienceId === 'cellat' && S().set({ audienceTab: 'heads' }))
+    void summon('cellat', several ? t(`"${s.unclear.join(', ')}" kimdir, bilemedim Hünkârım. Listeden gösterin.`, `I am not sure who "${s.unclear.join(', ')}" is, my Sultan. Show me on the list.`) : t('Kimi, Hünkârım? Listeden gösterin.', 'Whom, my Sultan? Show me on the list.')).then(() => mine === matter && S().audienceId === 'cellat' && S().set({ audienceTab: 'heads' }))
     return true
   }
   void condemn(s.act === 'head' ? (s.on.some((a) => a.status === 'working') ? 'stop' : 'remove') : s.act, s.on)
   return true
 }
 
-const listed = (on: Subject[], and: string) => on.map((a) => a.workspace).join(', ').replace(/, ([^,]*)$/, ` ${and} $1`)
+const named = (on: Subject[]) => listed(on.map((a) => a.workspace))
 
 /** He names them and asks. Nothing happens before a yes. */
 export async function condemn(act: 'stop' | 'remove', on: Subject[]) {
@@ -305,10 +306,10 @@ export async function condemn(act: 'stop' | 'remove', on: Subject[]) {
   const mine = ++matter
   const who = act === 'stop' ? on.filter((a) => a.status === 'working') : on
   S().set({ order: null, petition: null, sentence: null })
-  if (!who.length) return void summon('cellat', `${listed(on, 've')} zaten dinleniyor, Hünkârım. Durduracak iş yok.`)
+  if (!who.length) return void summon('cellat', SAY.rests(named(on)))
   const shown = { act, on: who }
   S().set({ sentence: shown })
-  const heardOut = await summon('cellat', act === 'stop' ? `${listed(who, 've')} işini bıraksın mı, Hünkârım?` : `${listed(who, 've')} saraydan gitsin. Kellesini alayım mı, Hünkârım?`)
+  const heardOut = await summon('cellat', SAY[act](named(who)))
   if (heardOut && S().sentence === shown) await listenBack(mine)
 }
 
@@ -327,7 +328,7 @@ export async function spare() {
   hush()
   S().set({ sentence: null })
   if (S().live === 'on') return dismiss()
-  await say('cellat', 'Canı bağışlandı, Hünkârım.')
+  await say('cellat', SAY.spared())
   if (S().audienceId === 'cellat' && !S().sentence) dismiss()
 }
 
@@ -348,16 +349,16 @@ export async function carryOut() {
           done.push(a)
           if (r.told) told.push(a)
         },
-        (e: Error) => S().pushNews({ agentId: 'cellat', title: `${a.name} got away`, body: e.message, kind: 'notice' }),
+        (e: Error) => S().pushNews({ agentId: 'cellat', title: t(`${a.name} kaçtı`, `${a.name} got away`), body: e.message, kind: 'notice' }),
       ),
     ),
   )
   // no show when nothing came of it
   if (!done.length || (s.act === 'stop' && !told.length)) {
-    if (done.length) S().pushNews({ agentId: 'cellat', title: 'Nothing left to stop', body: `${listed(done, 'and')} had already finished.`, kind: 'notice' })
+    if (done.length) S().pushNews({ agentId: 'cellat', title: t('Durduracak iş kalmamış', 'Nothing left to stop'), body: t(`${named(done)} çoktan bitirmiş.`, `${named(done)} had already finished.`), kind: 'notice' })
     return dismiss()
   }
-  await execute(`${listed(done, 'and')}: ${s.act === 'stop' ? 'work stopped' : 'sent away'}`)
+  await execute(`${named(done)} (${s.act === 'stop' ? t('işi durduruldu', 'work stopped') : t('saraydan gönderildi', 'sent away')})`)
   await refreshCourt()
   // Orca can only tell a running agent to stop: look whether it really did
   let still = told
@@ -367,8 +368,8 @@ export async function carryOut() {
     if (still.length) await sleep(2000)
   }
   for (const a of told) if (a.seat) noPayFor(S().agents[a.seat])
-  if (still.length) S().pushNews({ agentId: 'cellat', title: 'Told to stop, still at work', body: `${listed(still, 'and')} may be finishing one long step. If it goes on, stop it in ${SOURCE}.`, kind: 'notice' })
-  else if (told.length) S().pushNews({ agentId: 'cellat', title: 'It has stopped', body: `${listed(told, 'and')} put the work down. Files are as they were left.`, kind: 'notice' })
+  if (still.length) S().pushNews({ agentId: 'cellat', title: t('Dur dedik, hâlâ çalışıyor', 'Told to stop, still at work'), body: t(`${named(still)} uzun bir adımı bitiriyor olabilir. Sürerse ${SOURCE} içinden durdurun.`, `${named(still)} may be finishing one long step. If it goes on, stop it in ${SOURCE}.`), kind: 'notice' })
+  else if (told.length) S().pushNews({ agentId: 'cellat', title: t('Durdu', 'It has stopped'), body: t(`${named(told)} işi bıraktı. Dosyalar olduğu gibi duruyor.`, `${named(told)} put the work down. Files are as they were left.`), kind: 'notice' })
 }
 
 export async function pardon(a: Subject) {
@@ -376,9 +377,20 @@ export async function pardon(a: Subject) {
     await court.sentence(a.sessionId, 'pardon')
     await refreshCourt()
   } catch (e) {
-    S().pushNews({ agentId: 'cellat', title: 'No pardon', body: (e as Error).message, kind: 'notice' })
+    S().pushNews({ agentId: 'cellat', title: t('Affedilemedi', 'No pardon'), body: (e as Error).message, kind: 'notice' })
   }
 }
+
+/** Another language: what is being said is broken off, and everything written is fetched anew. */
+useLang.subscribe((now, before) => {
+  if (now.lang === before.lang) return
+  matter++
+  closeEar(false)
+  hush()
+  S().set({ order: null, petition: null, sentence: null, idea: null, feed: [], caption: null })
+  if (S().audienceId) dismiss(false)
+  void refreshCourt()
+})
 
 /** Seats may have changed hands. */
 async function refreshCourt() {
@@ -430,7 +442,7 @@ let finishedAt = 0
 
 function free() {
   const s = S()
-  return !busy() && !s.showSetup && !s.showHelp && s.divan.phase === 'idle' && !s.audienceId && !s.order && !s.petition && !s.sentence && s.ear === 'off' && s.live === 'off' && !s.idea && !s.caption && !s.fermanOpen && !s.showHelp && !s.clip && !s.sealed && !s.letterbox && !s.dispersed && s.area === 'hall' && !document.hidden && (s.muted || (navigator.userActivation?.hasBeenActive ?? true)) // their voice needs a first click
+  return useLang.getState().chosen && !busy() && !s.showSetup && !s.showOwn && !s.showHelp && !s.knock && s.divan.phase === 'idle' && !s.audienceId && !s.order && !s.petition && !s.sentence && s.ear === 'off' && s.live === 'off' && !s.idea && !s.caption && !s.fermanOpen && !s.opening && !s.clip && !s.sealed && !s.letterbox && !s.dispersed && s.area === 'hall' && !document.hidden && (s.muted || (navigator.userActivation?.hasBeenActive ?? true)) // their voice needs a first click
 }
 
 /** The Defterdar's count, with the Sultan's eyes on the chest. */
@@ -452,13 +464,14 @@ function welcome(): string | null {
   const asks = S().petitions.length
   // back within minutes and nothing new: no speech
   if (!since.finished.length && !asks && Date.now() - since.last < 30 * 60_000) return null
-  const and = (l: string[]) => l.join(', ').replace(/, ([^,]*)$/, ' ve $1')
   const h = new Date().getHours()
+  const n = since.finished.length
+  const these = listed([...new Set(since.finished)])
   return [
-    h < 5 || h >= 18 ? 'Hayırlı akşamlar, Hünkârım.' : h < 11 ? 'Hayırlı sabahlar, Hünkârım.' : 'Hoş geldiniz, Hünkârım.',
-    since.finished.length ? `Siz yokken ${since.finished.length} iş bitti: ${and([...new Set(since.finished)])}.` : since.last ? 'Siz yokken biten iş olmadı.' : '',
-    on.length ? `Şu an çalışan: ${and(on)}.` : 'Şu an herkes emrinizi bekliyor.',
-    asks ? `${asks} arz cevabınızı bekliyor.` : '',
+    h < 5 || h >= 18 ? t('Hayırlı akşamlar, Hünkârım.', 'Good evening, my Sultan.') : h < 11 ? t('Hayırlı sabahlar, Hünkârım.', 'Good morning, my Sultan.') : t('Hoş geldiniz, Hünkârım.', 'Welcome, my Sultan.'),
+    n ? t(`Siz yokken ${n} iş bitti: ${these}.`, `While you were away ${n} ${n === 1 ? 'job was' : 'jobs were'} finished: ${these}.`) : since.last ? t('Siz yokken biten iş olmadı.', 'Nothing was finished while you were away.') : '',
+    on.length ? t(`Şu an iş başında: ${listed(on)}.`, `At work now: ${listed(on)}.`) : t('Şu an herkes emrinizi bekliyor.', 'Everyone awaits your command.'),
+    asks ? t(`${asks} arz cevabınızı bekliyor.`, asks === 1 ? 'One petition waits for your answer.' : `${asks} petitions wait for your answer.`) : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -471,7 +484,8 @@ function tick() {
   if (++calm < 2) return // a moment of quiet between visitors
   if (!welcomed) {
     welcomed = true
-    const line = welcome()
+    // who has already begun on the web page needs no welcome
+    const line = !DEMO ? welcome() : S().deeds.length ? '' : DEMO_SAY.welcome()
     if (line)
       return void summon('sadrazam', line).then(async (heardOut) => {
         await sleep(700)
@@ -500,7 +514,8 @@ async function present(p: Petition) {
   S().set({ petition: p, order: null, sentence: null })
   // the Sadrazam speaks for an agent without a courtier
   const own = p.agentId !== 'sadrazam'
-  const heardOut = await summon(p.agentId, inTongue(p.text, `Hünkârım, ${own ? 'arzım var' : `${p.from} arz eder`}. ${p.text}`, `Hünkârım, a petition${own ? '' : ` from ${p.from}`}. ${p.text}`))
+  // answered while they were still on the way: then there is nothing left to ask
+  const heardOut = await summon(p.agentId, SAY.petition(p.text, own ? undefined : p.from), () => S().petition === p)
   if (heardOut && S().petition === p) await listenBack(mine)
 }
 
@@ -511,7 +526,7 @@ export function later() {
 
 export async function answer(v: 'yes' | 'no') {
   const p = S().petition
-  if (p) await sendAnswer(p, `${v === 'yes' ? inTongue(p.text, 'Evet.', 'Yes.') : inTongue(p.text, 'Hayır.', 'No.')} ("${p.text}")`, v === 'yes')
+  if (p) await sendAnswer(p, `${v === 'yes' ? t('Evet.', 'Yes.') : t('Hayır.', 'No.')} ("${p.text}")`, v === 'yes')
 }
 
 let sending = false
@@ -525,13 +540,13 @@ export async function sendAnswer(p: Petition, text: string, gladly = false) {
   try {
     await court.answerPetition(p.id, text)
     sound.seal()
-    S().setStatus(p.agentId, 'working', `Your answer: ${text.length > 34 ? text.slice(0, 32) + '…' : text}`)
+    S().setStatus(p.agentId, 'working', `${t('Cevabınız', 'Your answer')}: ${text.length > 34 ? text.slice(0, 32) + '…' : text}`)
     awaited.add(p.agentId)
     act(p.agentId, 'bow', 1.4)
     await sleep(500)
-    await say(p.agentId, gladly ? inTongue(p.text, 'Ferman başım üstüne, Hünkârım!', 'It shall be done, Hünkârım!') : inTongue(p.text, 'Nasıl buyurursanız, Hünkârım.', 'As you say, Hünkârım.'))
+    await say(p.agentId, gladly ? SAY.gladly() : SAY.asYouSay())
   } catch (e) {
-    S().pushNews({ agentId: p.agentId, title: 'The answer did not arrive', body: (e as Error).message, kind: 'notice' })
+    S().pushNews({ agentId: p.agentId, title: t('Cevap ulaşmadı', 'The answer did not arrive'), body: (e as Error).message, kind: 'notice' })
     void court.listPetitions().then((l) => S().set({ petitions: l })).catch(() => {})
   } finally {
     sending = false

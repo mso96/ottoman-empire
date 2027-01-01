@@ -1,5 +1,6 @@
-import { mock, palace } from './env'
+import { mock, palace, startQuality } from './env'
 import { create } from 'zustand'
+import lock from './lock.json'
 import type { AgentSnapshot, ChatMessage, DivanSummary, Idea, Petition, Mood, Status, Subject } from './types'
 
 export type Quality = 'high' | 'low'
@@ -40,6 +41,10 @@ interface CourtState {
   walking: boolean
   door: Area | null
   ready: boolean
+  /** the start screen, then the way down the hall to the throne; null: the Sultan sits */
+  opening: 'title' | 'way' | null
+  /** the hall stands: everything is loaded and has been drawn */
+  built: boolean
   bridgeName: string
   agents: Record<string, AgentSnapshot & { unread: number }>
   typing: Record<string, boolean>
@@ -92,6 +97,14 @@ interface CourtState {
   voice: boolean
   showHelp: boolean
   showSetup: boolean
+  /** on the web page: how to rule your own agents */
+  showOwn: boolean
+  /** this browser knows the password of the Cellat's chamber */
+  unlocked: boolean
+  /** the guard at its door is asking for it; what was wanted, once it is right */
+  knock: (() => void) | null
+  /** on the web page: what has been done of the first day */
+  deeds: string[]
 
   set: (p: Partial<CourtState>) => void
   setAgents: (list: AgentSnapshot[]) => void
@@ -110,15 +123,23 @@ const saved = (k: string) => {
     return null
   }
 }
+/** a page loaded again goes straight back to the throne */
+const inside = () => {
+  try {
+    return sessionStorage.getItem('saray.in') === 'true'
+  } catch {
+    return false
+  }
+}
 const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
-const urlQuality = params.get('quality') as Quality | null
-const lowEnd = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4
 
 export const useCourt = create<CourtState>((set, get) => ({
   area: 'hall',
   walking: false,
   door: null,
   ready: false,
+  opening: params.has('nohelp') || inside() ? null : 'title',
+  built: false,
   bridgeName: '',
   agents: {},
   typing: {},
@@ -151,11 +172,15 @@ export const useCourt = create<CourtState>((set, get) => ({
   mood: (saved('mood') as Mood) ?? 'content',
   dispersed: false,
   timeOverride: params.has('time') ? Number(params.get('time')) : null,
-  quality: urlQuality ?? (saved('quality') as Quality) ?? (lowEnd ? 'low' : 'high'),
+  quality: startQuality,
   muted: params.has('muted') || saved('muted') === 'true',
   voice: !params.has('muted') && saved('voice') !== 'false',
+  showOwn: false,
+  unlocked: saved('cellat') === lock.hash,
+  knock: null,
+  deeds: [],
   showSetup: !!palace && !palace.ready && !mock,
-  showHelp: !params.has('nohelp') && saved('helpSeen') !== 'true',
+  showHelp: false,
 
   set: (p) => set(p),
   setAgents: (list) => set({ agents: Object.fromEntries(list.map((a) => [a.id, { ...a, unread: 0 }])), ready: true }),

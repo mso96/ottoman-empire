@@ -1,4 +1,6 @@
 import { AGENT_BY_ID } from './data/agents'
+import { ADDRESS } from './env'
+import { lang, letters, locale, t } from './lang'
 import type { SealedFerman } from './store'
 
 // The ferman as a shareable picture: parchment, tuğra-like calligraphy, the decree, a wax seal.
@@ -96,19 +98,19 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   const out: string[] = []
   let line = ''
   for (const w of text.split(/\s+/)) {
-    const t = line ? `${line} ${w}` : w
-    if (ctx.measureText(t).width > maxW && line) {
+    const next = line ? `${line} ${w}` : w
+    if (ctx.measureText(next).width > maxW && line) {
       out.push(line)
       line = w
-    } else line = t
+    } else line = next
   }
   if (line) out.push(line)
   return out
 }
 
-export async function fermanCard(f: SealedFerman, sultanName = 'The Sultan'): Promise<{ url: string; blob: Blob }> {
+export async function fermanCard(f: SealedFerman, sultanName = t('Sultan', 'The Sultan')): Promise<{ url: string; blob: Blob }> {
   await document.fonts?.load('700 120px Amiri').catch(() => undefined)
-  await document.fonts?.load('600 52px "Cormorant Garamond"').catch(() => undefined)
+  await letters(f.text)
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
@@ -129,11 +131,11 @@ export async function fermanCard(f: SealedFerman, sultanName = 'The Sultan'): Pr
   ctx.fillText('فرمان', W / 2, 290)
   ctx.fillStyle = '#5a3c18'
   ctx.font = 'italic 40px "Cormorant Garamond", serif'
-  ctx.fillText('By imperial decree of the Sultan', W / 2, 370)
+  ctx.fillText(t('Sultan’ın fermanıdır', 'By imperial decree of the Sultan'), W / 2, 370)
   const a = AGENT_BY_ID[f.to]
   ctx.font = '600 30px Manrope, sans-serif'
   ctx.fillStyle = '#1f5a5a'
-  ctx.fillText(`TO THE ${(a?.title ?? f.to).toUpperCase()}, ${(a?.role ?? '').toUpperCase()}`, W / 2, 440)
+  ctx.fillText(`${t('', 'to ')}${a?.to ?? f.to}, ${a?.role ?? ''}`.toLocaleUpperCase(lang()), W / 2, 440)
   // ornament line
   ctx.strokeStyle = '#b8862e'
   ctx.lineWidth = 2
@@ -157,12 +159,15 @@ export async function fermanCard(f: SealedFerman, sultanName = 'The Sultan'): Pr
   ctx.font = 'italic 34px "Cormorant Garamond", serif'
   ctx.fillStyle = '#5a3c18'
   const d = new Date(f.sealedAt)
-  ctx.fillText(`Sealed ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} · ${sultanName}`, W / 2, 1110)
+  ctx.fillText(`${t('Mühür tarihi:', 'Sealed')} ${d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })} · ${sultanName}`, W / 2, 1110)
   seal(ctx, W / 2, 1200, 74)
   ctx.font = '600 22px Manrope, sans-serif'
   ctx.fillStyle = 'rgba(70,45,20,.55)'
   ctx.textAlign = 'right'
-  ctx.fillText('ottoman', W - 110, H - 104)
+  ctx.fillText('Ottoman Empire', W - 110, H - 104)
+  // below the frame, clear of the seal
+  ctx.textAlign = 'center'
+  ctx.fillText(ADDRESS, W / 2, H - 20)
   const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
   return { url: URL.createObjectURL(blob), blob }
 }

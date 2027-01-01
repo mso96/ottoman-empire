@@ -1,20 +1,22 @@
 import type { CourtBridge } from './types'
 import type { CourtEvent, DivanSummary, Idea, Petition, Status, Subject } from '../types'
-import { DIVAN_DECISIONS, DIVAN_LINES, IDEAS, MENTIONS, NOTICES, initialSnapshots, mockReply, uid } from './mockData'
+import { t } from '../lang'
+import { DEMO_SAY } from '../phrases'
+import { demoPetitions, divanDecisions, divanLines, divanSummary, ideas, initialSnapshots, mentions, mockReply, notices, subjects, uid } from './mockData'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 
-const NOTES: Record<Status, string[]> = {
-  idle: ['Resting by the fountain', 'Waiting for orders'],
-  working: ['On it', 'Deep in work', 'Halfway there'],
-  waiting: ['Needs your word', 'Waiting for the Sultan'],
-  done: ['Finished', 'Report ready'],
-}
+const notes = (): Record<Status, string[]> => ({
+  idle: [t('Şadırvanın başında dinleniyor', 'Resting by the fountain'), t('Emir bekliyor', 'Waiting for orders')],
+  working: [t('İş başında', 'On it'), t('İşe gömüldü', 'Deep in work'), t('Yarısı bitti', 'Halfway there')],
+  waiting: [t('Sözünüzü bekliyor', 'Needs your word'), t('Sultanı bekliyor', 'Waiting for the Sultan')],
+  done: [t('Bitirdi', 'Finished'), t('Raporu hazır', 'Report ready')],
+})
 
 export class MockCourt implements CourtBridge {
   readonly name = 'Mock court'
-  private ideaIndex = Math.floor(Math.random() * IDEAS.length)
+  private ideaIndex = Math.floor(Math.random() * ideas().length)
   private noticeIndex = 0
 
   async listAgents() {
@@ -22,61 +24,64 @@ export class MockCourt implements CourtBridge {
     return initialSnapshots()
   }
 
-  async sendMessage(agentId: string, text: string) {
+  async sendMessage(agentId: string) {
     await wait(900 + Math.random() * 900)
-    return { id: uid(), from: 'agent' as const, text: mockReply(agentId, text), at: new Date().toISOString() }
+    return { id: uid(), from: 'agent' as const, text: mockReply(agentId), at: new Date().toISOString() }
   }
 
-  async issueFerman() {
+  private emit: (e: CourtEvent) => void = () => {}
+  /** What was ordered comes back finished after a while, and its courtier with it. */
+  private finish(agentId: string) {
+    setTimeout(() => {
+      this.emit({ type: 'status', agentId, status: 'done', note: notes().done[0] })
+      this.emit({ type: 'notice', agentId, ...DEMO_SAY.done(), finished: true })
+    }, 26_000)
+  }
+  async issueFerman({ to }: { to: string }) {
     await wait(200)
+    this.finish(to)
     return { id: uid('ferman') }
   }
 
   async holdDivan(): Promise<DivanSummary> {
     await wait(300)
-    const speeches = Object.entries(DIVAN_LINES).map(([agentId, lines]) => ({ agentId, line: pick(lines) }))
+    const speeches = Object.entries(divanLines()).map(([agentId, lines]) => ({ agentId, line: pick(lines) }))
     return {
       id: uid('divan'),
       heldAt: new Date().toISOString(),
       speeches,
-      decisions: DIVAN_DECISIONS,
-      summary: 'A good day for the realm: revenue up 21%, build 1.8 ready, templates next. Two decisions wait for your seal.',
+      decisions: divanDecisions(),
+      summary: divanSummary(),
     }
   }
 
   async nextIdea(): Promise<Idea> {
-    const idea = IDEAS[this.ideaIndex++ % IDEAS.length]
+    const all = ideas()
+    const idea = all[this.ideaIndex++ % all.length]
     return { ...idea, id: uid('idea') }
   }
 
-  private petitions: Petition[] = [
-    { id: 'p1', agentId: 'mimar', from: 'the new build', text: 'Yeni sürüm hazır, mağazaya göndereyim mi?', context: 'Bütün testler geçti. İki ekran yenilendi.', yesNo: true, at: new Date().toISOString() },
-    { id: 'p2', agentId: 'defterdar', from: 'pricing', text: 'Yıllık plan için hangi fiyatı deneyelim?', context: 'Üç fiyat hazırladım: 29, 39 ve 49 dolar.', yesNo: false, at: new Date().toISOString() },
-  ]
-  async listPetitions() {
-    return this.petitions
+  /** the words follow the language of the palace, what was done stays done */
+  private answered = new Set<string>()
+  async listPetitions(): Promise<Petition[]> {
+    return demoPetitions().filter((p) => !this.answered.has(p.id))
   }
   async answerPetition(id: string) {
     await wait(200)
-    this.petitions = this.petitions.filter((p) => p.id !== id)
+    const p = demoPetitions().find((p) => p.id === id)
+    if (p && !this.answered.has(id)) this.finish(p.agentId)
+    this.answered.add(id)
   }
 
-  private subjects: Subject[] = (
-    [
-      ['m1', 'Claude', 'new-build', 'Release 1.8', 'mimar', 'working'],
-      ['m2', 'Codex', 'pricing', 'Three prices to test', 'defterdar', 'idle'],
-      ['m3', 'Claude', 'trend-watch', 'What people post about', 'muneccim', 'done'],
-      ['m4', 'Codex', 'micro', 'Small fixes', null, 'working'],
-      ['m5', 'Gemini', 'Old Landing Page', 'First draft of the site', null, 'idle'],
-    ] as const
-  ).map(([sessionId, agent, workspace, title, seat, status]) => ({ sessionId, agent, workspace, title, seat, status, name: `${agent} · ${workspace}`, away: false }))
-  async listSubjects() {
-    return this.subjects
+  private fate = new Map<string, Partial<Subject>>()
+  async listSubjects(): Promise<Subject[]> {
+    return subjects().map((s) => ({ ...s, ...this.fate.get(s.sessionId) }))
   }
   async sentence(id: string, act: 'stop' | 'remove' | 'pardon') {
     await wait(200)
-    const told = act !== 'pardon' && this.subjects.some((s) => s.sessionId === id && s.status === 'working')
-    this.subjects = this.subjects.map((s) => (s.sessionId === id ? { ...s, away: act === 'remove' || (act === 'stop' && s.away), status: told ? 'done' : s.status } : s))
+    const s = (await this.listSubjects()).find((s) => s.sessionId === id)
+    const told = act !== 'pardon' && s?.status === 'working'
+    if (s) this.fate.set(id, { away: act === 'remove' || (act === 'stop' && s.away), status: told ? 'done' : s.status })
     return { told }
   }
 
@@ -91,18 +96,19 @@ export class MockCourt implements CourtBridge {
   }
 
   subscribe(onEvent: (e: CourtEvent) => void) {
+    this.emit = onEvent
     const ids = ['sadrazam', 'defterdar', 'mimar', 'muneccim', 'cellat']
     const statusTimer = setInterval(() => {
       const status = pick<Status>(['idle', 'working', 'working', 'done', 'waiting'])
-      onEvent({ type: 'status', agentId: pick(ids), status, note: pick(NOTES[status]) })
+      onEvent({ type: 'status', agentId: pick(ids), status, note: pick(notes()[status]) })
     }, 14_000)
     const noticeTimer = setInterval(() => {
-      const n = NOTICES[this.noticeIndex++ % NOTICES.length]
-      onEvent({ type: 'notice', ...n })
+      const all = notices()
+      onEvent({ type: 'notice', ...all[this.noticeIndex++ % all.length] })
     }, 48_000)
     let mentionIndex = 0
-    const mentionTimer = setInterval(() => onEvent({ type: 'mention', ...MENTIONS[mentionIndex++ % MENTIONS.length] }), 75_000)
-    const first = setTimeout(() => onEvent({ type: 'notice', ...NOTICES[this.noticeIndex++] }), 9_000)
+    const mentionTimer = setInterval(() => onEvent({ type: 'mention', ...mentions()[mentionIndex++ % mentions().length] }), 75_000)
+    const first = setTimeout(() => onEvent({ type: 'notice', ...notices()[this.noticeIndex++] }), 9_000)
     return () => {
       clearInterval(statusTimer)
       clearInterval(noticeTimer)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { Suspense, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { PerformanceMonitor } from '@react-three/drei'
+import { Suspense, useRef, useState } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { PerformanceMonitor, useProgress } from '@react-three/drei'
 import { useCourt } from '../store'
 import { EYE } from '../data/hall'
 import { setMaxAnisotropy } from './textures'
@@ -63,8 +63,19 @@ export function Scene() {
         ) : (
           <Treasury />
         )}
+        <Built />
       </Suspense>
       <Effects />
     </Canvas>
   )
+}
+
+/** Lifts the curtain once nothing is being loaded any more and the room has been drawn a few times. */
+function Built() {
+  const drawn = useRef(0)
+  useFrame(() => {
+    if (useProgress.getState().active) drawn.current = 0
+    else if (++drawn.current === 8) useCourt.setState({ built: true })
+  })
+  return null
 }

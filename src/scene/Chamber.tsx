@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { letters, t, useLang } from '../lang'
 import { useCourt } from '../store'
 import type { Subject } from '../types'
 import { behead, loadSubjects } from '../command'
@@ -234,27 +235,32 @@ export function warrant(text: string, stamped = true) {
   }
   lines.slice(0, 6).forEach((l, i) => g.fillText(l, 192, 110 + i * 42))
   if (stamped) {
-  g.translate(192, 405)
-  g.rotate(-0.14)
-  g.strokeStyle = g.fillStyle = '#8e1410'
-  g.lineWidth = 6
-  g.strokeRect(-135, -40, 270, 76)
-  g.font = '700 42px "Cormorant Garamond", Georgia, serif'
-  g.fillText('EXECUTED', 0, 13)
+    const mark = t('İNFAZ EDİLDİ', 'EXECUTED')
+    const face = (px: number) => `700 ${px}px "Cormorant Garamond", Georgia, serif`
+    g.translate(192, 405)
+    g.rotate(-0.14)
+    g.strokeStyle = g.fillStyle = '#8e1410'
+    g.lineWidth = 6
+    g.strokeRect(-135, -40, 270, 76)
+    g.font = face(42)
+    g.font = face(Math.min(42, (42 * 244) / g.measureText(mark).width))
+    g.fillText(mark, 0, 13)
   }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, side: THREE.DoubleSide })
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.95, side: THREE.DoubleSide })
 }
 
-const OLD = ['A dark pattern on the paywall.', 'Autoplay with sound.', 'A chatbot named Clippy II.']
-const SAY = { working: 'AT WORK', waiting: 'WAITS FOR YOU', done: 'FINISHED', idle: 'AT REST' }
+const before = () =>
+  t(['Ödeme ekranında hile.', 'Kendiliğinden başlayan sesli video.', 'Clippy II adlı sohbet robotu.'], ['A dark pattern on the paywall.', 'Autoplay with sound.', 'A chatbot named Clippy II.'])
+const standing = (s: Subject['status']) =>
+  ({ working: t('ÇALIŞIYOR', 'AT WORK'), waiting: t('SİZİ BEKLİYOR', 'WAITS FOR YOU'), done: t('BİTTİ', 'FINISHED'), idle: t('DİNLENİYOR', 'AT REST') })[s]
 /** A job that is still alive, for the wall. */
 function jobPaper(a: Subject) {
   const mat = warrant('', false)
-  const t = mat.map as THREE.CanvasTexture
-  const g = (t.image as HTMLCanvasElement).getContext('2d')!
+  const map = mat.map as THREE.CanvasTexture
+  const g = (map.image as HTMLCanvasElement).getContext('2d')!
   const face = (px: number, weight = 600) => `${weight} ${px}px "Cormorant Garamond", Georgia, serif`
   const wrap = (text: string, px: number, max: number, y: number, weight?: number) => {
     g.font = face(px, weight)
@@ -273,13 +279,13 @@ function jobPaper(a: Subject) {
   if (a.title !== a.workspace) wrap(a.title, 34, 3, y + 14)
   g.fillStyle = a.status === 'working' ? '#1f5a34' : '#6b4a22'
   g.font = face(32, 700)
-  g.fillText(SAY[a.status], 192, 372)
+  g.fillText(standing(a.status), 192, 372)
   g.fillStyle = '#8e1410'
   g.fillRect(52, 400, 280, 62)
   g.fillStyle = '#f6e6c4'
   g.font = face(36, 700)
-  g.fillText(a.status === 'working' ? 'STOP IT' : 'OFF WITH IT', 192, 443)
-  t.needsUpdate = true
+  g.fillText(a.status === 'working' ? t('DURDUR', 'STOP IT') : t('KELLESİNİ AL', 'OFF WITH IT'), 192, 443)
+  map.needsUpdate = true
   return mat
 }
 
@@ -330,21 +336,23 @@ function Warrants() {
   const subjects = useCourt((s) => s.subjects)
   useEffect(() => {
     void loadSubjects()
-    const t = setInterval(() => void loadSubjects(), 6000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => void loadSubjects(), 6000)
+    return () => clearInterval(timer)
   }, [])
+  const [inked, setInked] = useState(false)
+  useEffect(() => void letters().then(() => setInked(true)), [])
   // painted anew only when something on them has changed
-  const key = JSON.stringify(subjects.map((a) => [a.sessionId, a.workspace, a.title, a.status, a.away]))
+  const key = useLang((s) => s.lang) + inked + JSON.stringify(subjects.map((a) => [a.sessionId, a.workspace, a.title, a.status, a.away]))
   const jobs = useMemo(() => {
     const open = subjects.filter((a) => !a.away).sort((a, b) => ORDER[a.status] - ORDER[b.status])
     return open.slice(0, 8).map((a) => ({ id: a.sessionId, mat: jobPaper(a) }))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   const texts = useMemo(() => {
     const cut = feed.filter((n) => n.kind === 'execution').map((n) => n.body)
-    const gone = subjects.filter((a) => a.away && !cut.some((t) => t.includes(a.workspace))).map((a) => a.name)
-    return [...cut, ...gone, ...OLD].slice(0, 4)
+    const gone = subjects.filter((a) => a.away && !cut.some((c) => c.includes(a.workspace))).map((a) => a.name)
+    return [...cut, ...gone, ...before()].slice(0, 4)
   }, [feed, key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const mats = useMemo(() => texts.map((t) => warrant(t)), [texts])
+  const mats = useMemo(() => texts.map((text) => warrant(text)), [texts])
   const cut = (id: string) => {
     const a = useCourt.getState().subjects.find((x) => x.sessionId === id)
     if (a && !a.away) void behead(a)

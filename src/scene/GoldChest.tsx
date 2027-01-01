@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { asset } from '../env'
 import { useCourt } from '../store'
 import { CHESTS, CHEST_HOLDS, chestsOpen } from '../data/hall'
 import { motion } from '../motion'
@@ -9,7 +10,7 @@ import { Instanced } from './Instanced'
 
 // The chests: the gold in them rises with every token spent, thrown in by the Defterdar.
 
-const FILE = '/props/treasure_chest/treasure_chest.gltf'
+const FILE = asset('/props/treasure_chest/treasure_chest.gltf')
 const coin = new THREE.CylinderGeometry(0.036, 0.036, 0.007, 18)
 const GOLD = new THREE.MeshStandardMaterial({ color: '#e9b949', metalness: 1, roughness: 0.27, envMapIntensity: 1.35 })
 const W = 0.43

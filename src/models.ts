@@ -1,3 +1,4 @@
+import { asset } from './env'
 import { useEffect, useState } from 'react'
 
 // Character models are picked up automatically: drop /public/models/<id>.glb and reload.
@@ -29,4 +30,4 @@ export function useModelUrl(url: string | undefined) {
   return ok
 }
 
-export const modelUrl = (id: string, override?: string) => override ?? `/models/${id}.glb`
+export const modelUrl = (id: string, override?: string) => asset(override ?? `/models/${id}.glb`)

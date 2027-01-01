@@ -57,13 +57,17 @@ test('a refusal is passed on without the key, and not remembered', async () => {
   assert.equal((await say({ who: 'cellat', text: 'Emredersiniz' })).status, 200)
 })
 test('the microphone is heard, from this page only', async () => {
-  const hear = (body, headers = {}) => fetch(`http://127.0.0.1:${server.address().port}/voice/hear`, { method: 'POST', headers: { 'Content-Type': 'audio/webm', ...headers }, body })
+  const hear = (body, headers = {}, q = '?lang=tr') => fetch(`http://127.0.0.1:${server.address().port}/voice/hear${q}`, { method: 'POST', headers: { 'Content-Type': 'audio/webm', ...headers }, body })
   assert.deepEqual(await (await hear('SOUND')).json(), { text: 'Mimar, testleri koş.', language: 'tur' })
   assert.ok(heard[0].includes('SOUND') && heard[0].includes('scribe_v2') && heard[0].includes('Defterdar'))
   assert.equal((await hear('SOUND', { Origin: 'http://evil.example' })).status, 403)
   assert.equal((await hear('SOUND', { 'Content-Type': 'text/plain' })).status, 415)
   assert.equal((await hear('')).status, 400)
   assert.equal(heard.length, 1)
+  assert.match(heard[0], /language_code"\s+tur\s/)
+  await hear('SOUND', {}, '?lang=en')
+  assert.match(heard[1], /language_code"\s+eng\s/)
+  assert.ok(heard[1].includes('Treasurer') && !heard[1].includes('Defterdar'))
 })
 test('long answers are cut at the end of a sentence', () => {
   const s = spoken('Bu bir cümle. '.repeat(60))

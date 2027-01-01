@@ -70,6 +70,11 @@ export const M = {
   wood: () => memo('wood', () => new THREE.MeshStandardMaterial({ ...pbr('lacquered_cherry_wood', 1, 1), color: '#8a5a3a' })),
   water: () =>
     memo('water', () => new THREE.MeshPhysicalMaterial({ color: '#7fb6b8', roughness: 0.04, transmission: 0.6, thickness: 0.2, transparent: true, opacity: 0.85, clearcoat: 1 })),
+  // the Cellat's door stands in a dark corner: paler than they look there
+  oldOak: () => memo('oldOak', () => new THREE.MeshStandardMaterial({ ...pbr('lacquered_cherry_wood', 1, 1), color: '#f0c6a0', roughness: 1.6 })),
+  blackIron: () => memo('blackIron', () => new THREE.MeshStandardMaterial({ color: '#8d857c', metalness: 0.45, roughness: 0.6 })),
+  /** his fire, seen through the gaps */
+  fireglow: () => memo('fireglow', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a1c').multiplyScalar(1.6) })),
   dark: () => memo('dark', () => new THREE.MeshStandardMaterial({ color: '#0d0a08', roughness: 1 })),
   paper: () => memo('paper', () => new THREE.MeshStandardMaterial({ color: '#ecdcb4', roughness: 0.9, side: THREE.DoubleSide })),
 }

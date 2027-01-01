@@ -30,6 +30,8 @@ function build() {
   const paint = (t: THREE.Texture, extra: THREE.MeshStandardMaterialParameters = {}) => std({ map: t, roughness: 0.6, ...extra })
   return {
     gold: M.gold(),
+    // wide flat pieces: polished, they would mirror a window as one glaring bar
+    leaf: std({ color: '#cfa04a', metalness: 1, roughness: 0.55, envMapIntensity: 0.75 }),
     gild: gild(3),
     gildLong: gild(20),
     panels: ['panel_cypress', 'panel_lattice', 'panel_red', 'panel_blue'].map((n) => tiles(n)),
@@ -134,8 +136,8 @@ function Frame({ w, h, t = 0.14, position }: { w: number; h: number; t?: number;
     <group position={position}>
       <mesh geometry={hGeo} material={m.gild} position={[0, h / 2 + t / 2, 0]} />
       <mesh geometry={hGeo} material={m.gild} position={[0, -h / 2 - t / 2, 0]} />
-      <mesh geometry={vGeo} material={m.gold} position={[-w / 2 - t / 2, 0, 0]} />
-      <mesh geometry={vGeo} material={m.gold} position={[w / 2 + t / 2, 0, 0]} />
+      <mesh geometry={vGeo} material={m.leaf} position={[-w / 2 - t / 2, 0, 0]} />
+      <mesh geometry={vGeo} material={m.leaf} position={[w / 2 + t / 2, 0, 0]} />
     </group>
   )
 }
@@ -206,7 +208,7 @@ function Bay({ index }: { index: number }) {
           <Frame w={0.5} h={3.3} t={0.07} position={[x, 3.05, 0.09]} />
         </group>
       ))}
-      <mesh geometry={g.pilaster} material={m.gold} position={[-BAY / 2, 3.05, 0.08]} />
+      <mesh geometry={g.pilaster} material={m.leaf} position={[-BAY / 2, 3.05, 0.08]} />
       <mesh geometry={g.band} material={m.gild} position={[0, 5.15, 0.12]} />
       <mesh geometry={g.text} material={m.inscription} position={[0, 5.63, 0.08]} />
       <mesh geometry={g.cornice} material={m.gild} position={[0, 6.13, 0.2]} castShadow />

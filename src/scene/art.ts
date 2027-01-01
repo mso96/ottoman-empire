@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { asset } from '../env'
 
 // Ornament. Tiles, carpets, illuminations and the tughra are real 16th-century works (public domain
 // photographs, see README); the painted plaster, coffers and gilding are drawn here.
@@ -20,7 +21,7 @@ export function art(name: string, rx = 1, ry = 1) {
   const key = `${name}:${rx}:${ry}`
   let t = cache.get(key)
   if (!t) {
-    t = finish(loader.load(`/art/${name}.jpg`), rx, ry)
+    t = finish(loader.load(asset(`/art/${name}.jpg`)), rx, ry)
     cache.set(key, t)
   }
   return t

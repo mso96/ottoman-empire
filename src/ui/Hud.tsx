@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCourt } from '../store'
 import { palace } from '../env'
+import { lang, locale, setLang, t } from '../lang'
 import { visitCellat } from '../walk'
 import { closeDivan, disperse, holdDivan, openFerman, reassemble, setMood, setMuted, setVoice } from '../controller'
+import { DEMO } from '../env'
 import { nextPetition, showGold } from '../command'
-import { env } from '../scene/env'
-import { clock } from './format'
+import { clock, useHours } from './format'
 import { Icon } from './icons'
 import type { Mood } from '../types'
 
-const MOOD_LABEL: Record<Mood, string> = { content: 'Content', festive: 'Festive', melancholy: 'Melancholy', wrathful: 'Wrathful' }
-
-const coins = new Intl.NumberFormat('en', { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const moods = (): Record<Mood, string> => ({ content: t('Huzurlu', 'Content'), festive: t('Şenlikli', 'Festive'), melancholy: t('Hüzünlü', 'Melancholy'), wrathful: t('Öfkeli', 'Wrathful') })
 
 /** The hall is built anew for another picture quality; a fresh page does that without a black screen. */
 function changeQuality(quality: 'high' | 'low') {
@@ -32,6 +31,7 @@ export function Hud() {
   const waiting = useCourt((s) => (s.petition || s.order ? 0 : s.petitions.length))
   const gold = useCourt((s) => s.gold)
   const cinematic = useCourt((s) => s.letterbox)
+  const unlocked = useCourt((s) => s.unlocked)
   const set = useCourt((s) => s.set)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
@@ -51,70 +51,73 @@ export function Hud() {
       window.removeEventListener('keydown', away)
     }
   }, [open])
-  const [hours, setHours] = useState(env.hours)
-  useEffect(() => {
-    const t = setInterval(() => setHours(env.hours), 5000)
-    return () => clearInterval(t)
-  }, [])
+  const hours = useHours()
   const night = hours < 6 || hours > 19.5
 
   return (
     <div className={`hud ${cinematic ? 'hud--hidden' : ''}`}>
       <div className="hud__corner hud__corner--left">
-        <div className="tugra" title="Ottoman">
-          <span>۞</span>
-          <b>Ottoman</b>
+        <div className="tugra">
+          <b>Ottoman Empire</b>
           <small>
             {night ? <Icon.moon /> : <Icon.sun />} {clock(hours)}
           </small>
         </div>
-        <button key={Math.floor(gold / 1e5)} className="gbtn hud__gold" onClick={() => void showGold()} title={`${gold.toLocaleString('en')} gold: one for every token spent`} aria-label={`Treasury: ${gold} gold`}>
-          <Icon.coin /> {coins.format(gold)}
+        <button key={Math.floor(gold / 1e5)} className="gbtn hud__gold" onClick={() => void showGold()} title={t(`${gold.toLocaleString(locale())} altın: harcanan her token için bir tane`, `${gold.toLocaleString(locale())} gold: one for every token spent`)} aria-label={t(`Hazine: ${gold} altın`, `Treasury: ${gold} gold`)}>
+          <Icon.coin /> {gold.toLocaleString(lang(), { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 })}
         </button>
       </div>
       <div className="hud__corner hud__corner--right">
         {waiting > 0 && phase === 'idle' && (
-          <button className="gbtn gbtn--wax hud__arz" onClick={nextPetition} title="Questions waiting for your answer">
-            Arz <b>{waiting}</b>
+          <button className="gbtn gbtn--wax hud__arz" onClick={nextPetition} title={t('Cevabınızı bekleyen sorular', 'Questions waiting for your answer')}>
+            {t('Arz', 'Petitions')} <b>{waiting}</b>
           </button>
         )}
-        <button className="gbtn gbtn--main" onClick={() => openFerman()} title="Write a ferman (F)">
-          <Icon.scroll /> Ferman
+        <button className="gbtn gbtn--main" onClick={() => openFerman()} title={t('Ferman yaz (F)', 'Write a decree (F)')}>
+          <Icon.scroll /> {t('Ferman', 'Decree')}
         </button>
-        <button className="gbtn gbtn--main" onClick={() => (phase === 'idle' ? void holdDivan() : closeDivan())} title="Call the council (V)">
-          <Icon.council /> {phase === 'idle' ? 'Divan' : 'End Divan'}
+        <button className="gbtn gbtn--main" onClick={() => (phase === 'idle' ? void holdDivan() : closeDivan())} title={t('Divanı topla (V)', 'Call the council (V)')}>
+          <Icon.council /> {phase === 'idle' ? t('Divan', 'Council') : t('Divanı bitir', 'End it')}
         </button>
-        <button className="gbtn gbtn--icon" onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Mute'} title={muted ? 'Sound is off' : 'Sound is on'}>
+        <button className="gbtn gbtn--icon" onClick={() => setMuted(!muted)} aria-label={muted ? t('Sesi aç', 'Turn sound on') : t('Sesi kapat', 'Mute')} title={muted ? t('Ses kapalı', 'Sound is off') : t('Ses açık', 'Sound is on')}>
           {muted ? <Icon.mute /> : <Icon.sound />}
         </button>
         <div className="menu" ref={menu}>
-          <button className="gbtn gbtn--icon" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="More" title="More">
+          <button className="gbtn gbtn--icon" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('Diğer', 'More')} title={t('Diğer', 'More')}>
             <Icon.more />
           </button>
           {open && (
             <div className="menu__list" role="menu">
               <button role="menuitem" onClick={() => pick(() => (dispersed ? reassemble() : disperse()))}>
-                {dispersed ? 'Call everyone back' : 'Send everyone out'}
+                {dispersed ? t('Herkesi geri çağır', 'Call everyone back') : t('Herkesi dışarı gönder', 'Send everyone out')}
               </button>
               <button role="menuitem" onClick={() => pick(visitCellat)}>
-                The Cellat's wall
+                {t('Cellat’ın duvarı', 'The Executioner’s wall')} {!unlocked && <b>{t('Kilitli', 'Locked')}</b>}
               </button>
               <button role="menuitem" onClick={() => setMood()}>
-                Mood <b>{MOOD_LABEL[mood]}</b>
+                {t('Ruh hâli', 'Mood')} <b>{moods()[mood]}</b>
               </button>
               <button role="menuitemcheckbox" aria-checked={voice} onClick={() => setVoice(!voice)}>
-                Voices <b>{voice ? 'On' : 'Subtitles only'}</b>
+                {t('Sesler', 'Voices')} <b>{voice ? t('Açık', 'On') : t('Yalnız yazı', 'Subtitles only')}</b>
               </button>
               <button role="menuitem" onClick={() => changeQuality(quality === 'high' ? 'low' : 'high')}>
-                Picture <b>{quality === 'high' ? 'Best' : 'Fast'}</b>
+                {t('Görüntü', 'Picture')} <b>{quality === 'high' ? t('En iyi', 'Best') : t('Hızlı', 'Fast')}</b>
               </button>
+              <button role="menuitem" onClick={() => setLang(t('en', 'tr'))}>
+                {t('Dil', 'Language')} <b>{t('Türkçe', 'English')}</b>
+              </button>
+              {DEMO && (
+                <button role="menuitem" onClick={() => pick(() => set({ showOwn: true }))}>
+                  {t('Kendi ajanlarınızı yönetin', 'Rule your own agents')}
+                </button>
+              )}
               {palace && (
                 <button role="menuitem" onClick={() => pick(() => set({ showSetup: true }))}>
-                  Agents and keys
+                  {t('Ajanlar ve anahtarlar', 'Agents and keys')}
                 </button>
               )}
               <button role="menuitem" onClick={() => pick(() => set({ showHelp: true }))}>
-                How it works
+                {t('Nasıl oynanır', 'How to play')}
               </button>
             </div>
           )}

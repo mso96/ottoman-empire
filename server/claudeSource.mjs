@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, delimiter, join } from 'node:path'
+import { refusal } from './tongues.mjs'
 
 export const configDir = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
 /** closed conversations older than this stay out of the palace */
@@ -34,8 +35,6 @@ export const newEnough = (v) => {
   const [a, b, c] = String(v ?? '0').split('.').map(Number)
   return a > 2 || (a === 2 && (b > 1 || (b === 1 && c >= 257)))
 }
-
-const fail = (message, status = 409) => Object.assign(new Error(message), { status })
 
 /** What people said in a piece of transcript: no tool calls, no machine notes. */
 export function said(text) {
@@ -67,7 +66,7 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
   const run = (args, cwd) =>
     new Promise((resolve, reject) => {
       const p = execFile(claude, args, { cwd, env, timeout: 40_000, maxBuffer: 16 << 20 }, (err, out, note) =>
-        err ? reject(fail((note || err.message).trim().split('\n')[0].slice(0, 240), 502)) : resolve({ out, note }),
+        err ? reject(Object.assign(new Error((note || err.message).trim().split('\n')[0].slice(0, 240)), { status: 502 })) : resolve({ out, note }),
       )
       p.stdin?.end()
     })
@@ -173,11 +172,11 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
   let timer = null
   const again = async (id) => {
     const a = (await list()).find((r) => r.id === id)
-    if (!a) throw fail('That agent is no longer there', 404)
+    if (!a) throw refusal('Bu ajan artık orada değil', 'That agent is no longer there', 404)
     return a
   }
   async function deliver(a, text) {
-    if (!existsSync(a.cwd)) throw fail(`Its folder is gone: ${a.cwd}`)
+    if (!existsSync(a.cwd)) throw refusal(`Klasörü artık yok: ${a.cwd}`, `Its folder is gone: ${a.cwd}`)
     // a resting process is put away first: otherwise Claude Code answers in a copy
     // (always: in the first moments after waking, the list does not show its process yet)
     if (a.short) {
@@ -193,7 +192,11 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
     handed.set(now ?? a.id, at)
     return { requestId: now ?? a.id, id: now ?? a.id }
   }
+  let going = false
   async function flush() {
+    // the last round is not back yet: two at once would carry the same words twice
+    if (going) return
+    going = true
     for (const [id, words] of queue) {
       try {
         const a = await again(id)
@@ -205,6 +208,7 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
         console.warn(`An order did not arrive: ${e.message}`)
       }
     }
+    going = false
     if (!queue.size && timer) timer = void clearInterval(timer) ?? null
   }
 
@@ -214,8 +218,8 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
     read: async (a) => files.get(a.id)?.info.entries.slice(-60) ?? [],
     async send({ id }, text) {
       const a = await again(id)
-      if (a.open) throw fail('It is open in a terminal, so only you can speak to it there. Type /background in it, and the palace can command it.')
-      if (a.state === 'waiting') throw fail(`It asks for a permission. Open it with: claude attach ${a.short}`)
+      if (a.open) throw refusal('Bir terminalde açık, oradan yalnız siz konuşabilirsiniz. İçine /background yazın, saray ona emir verebilsin.', 'It is open in a terminal, so only you can speak to it there. Type /background in it, and the palace can command it.')
+      if (a.state === 'waiting') throw refusal(`İzin istiyor. Şununla açın: claude attach ${a.short}`, `It asks for a permission. Open it with: claude attach ${a.short}`)
       if (a.state !== 'working') return deliver(a, text)
       queue.set(id, [...(queue.get(id) ?? []), text])
       timer ??= setInterval(() => void flush(), patienceMs)
@@ -235,7 +239,7 @@ export function claudeSource(claude = findClaude(), { dir = join(configDir(), 'p
     },
     async stop({ id }) {
       const a = await again(id)
-      if (a.open) throw fail('It is open in a terminal. Press Esc there to stop it.')
+      if (a.open) throw refusal('Bir terminalde açık. Durdurmak için orada Esc’e basın.', 'It is open in a terminal. Press Esc there to stop it.')
       queue.delete(id)
       handed.delete(id)
       if (a.short) await run(['stop', a.short])

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../lang'
 import { useCourt } from '../store'
 import { AGENT_BY_ID } from '../data/agents'
 import { dismiss, execute, openFerman, sendChat } from '../controller'
@@ -28,51 +29,51 @@ export function AudienceCard() {
   if (!id || !snap || letterbox || paper) return null
   const a = AGENT_BY_ID[id]
   return (
-    <aside className="audience gold" aria-label={`Audience with the ${a.title}`}>
+    <aside className="audience gold" aria-label={t(`${a.title} huzurda`, `Audience with ${a.to}`)}>
       <header>
         <Crest id={id} size={38} />
         <div>
           <h3>{a.title}</h3>
           <small>
-            {snap.real ? <b className="real">{snap.real.name}</b> : `${a.epithet} · ${a.role}`}
+            {snap.real ? <b className="real">{snap.real.name}</b> : a.role}
           </small>
         </div>
-        <button className="x" onClick={() => dismiss()} aria-label="Dismiss">
+        <button className="x" onClick={() => dismiss()} aria-label={t('Gönder', 'Dismiss')}>
           <Icon.close />
         </button>
       </header>
       <nav className="tabs">
         {id === 'cellat' && (
           <button className={tab === 'heads' ? 'on' : ''} onClick={() => set({ audienceTab: 'heads' })}>
-            Agents
+            {t('Ajanlar', 'Agents')}
           </button>
         )}
         <button className={tab === 'report' ? 'on' : ''} onClick={() => set({ audienceTab: 'report' })}>
-          Report
+          {t('Rapor', 'Report')}
         </button>
         <button className={tab === 'chat' ? 'on' : ''} onClick={() => set({ audienceTab: 'chat' })}>
-          Speak
+          {t('Konuş', 'Speak')}
         </button>
       </nav>
       {tab === 'heads' && id === 'cellat' ? <Heads /> : tab !== 'chat' ? <ReportView r={snap.report} /> : <Chat id={id} />}
       <footer>
         {snap.real !== null && (
           <button className="gbtn gbtn--main" onClick={() => openFerman(id)}>
-            <Icon.scroll /> Ferman
+            <Icon.scroll /> {t('Ferman', 'Decree')}
           </button>
         )}
         {id !== 'cellat' && snap.status === 'waiting' && snap.real === undefined && (
-          <button className="gbtn gbtn--danger" onClick={() => void execute(snap.note || a.duty)} title="Hand this to the Cellat">
-            <Icon.axe /> To the Cellat
+          <button className="gbtn gbtn--danger" onClick={() => void execute(snap.note || a.duty)} title={t('Bunu Cellat’a verin', 'Hand this to the Executioner')}>
+            <Icon.axe /> {t('Cellat’a ver', 'To the Executioner')}
           </button>
         )}
         {id !== 'cellat' && snap.real && (
-          <button className="gbtn gbtn--danger" onClick={() => void hand(snap.real!.sessionId)} title="Stop this agent, or send it away when it is at rest">
-            <Icon.axe /> To the Cellat
+          <button className="gbtn gbtn--danger" onClick={() => void hand(snap.real!.sessionId)} title={t('Bu ajanı durdurur; dinleniyorsa saraydan gönderir', 'Stop this agent, or send it away when it is at rest')}>
+            <Icon.axe /> {t('Cellat’a ver', 'To the Executioner')}
           </button>
         )}
         <button className="gbtn" onClick={() => dismiss()}>
-          Dismiss
+          {t('Çekilebilirsin', 'Dismiss')}
         </button>
       </footer>
     </aside>
@@ -132,7 +133,7 @@ function Chat({ id }: { id: string }) {
   return (
     <div className="chat">
       <div className="chat__list" ref={list}>
-        {chat.length === 0 && <p className="muted">Say something to the {AGENT_BY_ID[id].title}.</p>}
+        {chat.length === 0 && <p className="muted">{t(`${AGENT_BY_ID[id].to} bir şey söyleyin.`, `Say something to ${AGENT_BY_ID[id].to}.`)}</p>}
         {chat.map((m) => (
           <p key={m.id} className={`msg msg--${m.from}`}>
             {m.text}
@@ -146,13 +147,13 @@ function Chat({ id }: { id: string }) {
           send()
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Speak, Hünkârım" autoFocus />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Buyurun, Hünkârım', 'Speak, my Sultan')} autoFocus />
         {canHear && (
-          <button type="button" className="gbtn gbtn--icon" onClick={speak} aria-label="Speak aloud" title="Speak aloud (M)">
+          <button type="button" className="gbtn gbtn--icon" onClick={speak} aria-label={t('Sesli söyle', 'Speak aloud')} title={t('Sesli söyle (M)', 'Speak aloud (M)')}>
             <Icon.mic />
           </button>
         )}
-        <button className="gbtn gbtn--icon" disabled={!text.trim()} aria-label="Send">
+        <button className="gbtn gbtn--icon" disabled={!text.trim()} aria-label={t('Gönder', 'Send')}>
           <Icon.send />
         </button>
       </form>

@@ -9,6 +9,7 @@ import { SLOWMO, home, motion, step } from '../motion'
 import { floorHeight } from '../walk'
 import { outOfSight } from '../escort'
 import { inChamber } from '../data/chamber'
+import { asset } from '../env'
 import { modelExists, modelUrl } from '../models'
 import { useCourt } from '../store'
 import { summon } from '../controller'
@@ -289,7 +290,7 @@ export function Guards() {
   return (
     <>
       {GUARDS.map(([x, z], i) => (
-        <Extra key={i} url={`/models/guard${(i % 2) + 1}.glb`} path={[[x, z]]} face={x > 0 ? -Math.PI / 2 : Math.PI / 2} scale={1} />
+        <Extra key={i} url={asset(`/models/guard${(i % 2) + 1}.glb`)} path={[[x, z]]} face={x > 0 ? -Math.PI / 2 : Math.PI / 2} scale={1} />
       ))}
     </>
   )
@@ -326,6 +327,7 @@ function Places() {
 export function Court() {
   const ready = useCourt((s) => s.ready)
   const area = useCourt((s) => s.area)
+  const unlocked = useCourt((s) => s.unlocked)
   if (!ready) return null
   return (
     <>
@@ -335,9 +337,8 @@ export function Court() {
       ))}
       {area === 'hall' && <Extra url="/models/servant.glb" path={SERVANT_PATH} pause={3} />}
       <ModelBoundary>
-        <Suspense fallback={null}>
-          <Execution />
-        </Suspense>
+        {/* nothing of the chamber is even fetched for someone who may not go in */}
+        <Suspense fallback={null}>{unlocked && <Execution />}</Suspense>
       </ModelBoundary>
     </>
   )

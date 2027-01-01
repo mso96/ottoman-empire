@@ -5,14 +5,16 @@ import { useCourt, type Area } from './store'
 import { home, motion } from './motion'
 import { attend, dismissEscort, escortThroughDoor } from './escort'
 import { AGENTS } from './data/agents'
+import { t } from './lang'
 
 // Getting up from the throne: where the Sultan stands, where they may walk, and the doors between rooms.
 
-export const player = { x: 0, z: 1.4, yaw: 0, pitch: 0, keys: new Set<string>() }
+export const player = { x: 0, z: 1.4, yaw: 0, pitch: 0, keys: new Set<string>(), stick: { x: 0, y: 0 } }
 
 export interface Door {
   area: Area
   to: Area
+  /** what the button at the door says */
   label: string
   /** where you stand to use it */
   x: number
@@ -22,12 +24,12 @@ export interface Door {
 }
 
 export const DOORS: Door[] = [
-  { area: 'hall', to: 'library', label: 'the Library', x: HALL.halfWidth - 1.1, z: 10, arrive: { x: 0, z: -2.6, yaw: 0 } },
-  { area: 'library', to: 'hall', label: 'the Divan', x: 0, z: -3.6, arrive: { x: HALL.halfWidth - 2.2, z: 10, yaw: -Math.PI / 2 } },
-  { area: 'hall', to: 'treasury', label: 'the Treasury', x: -(HALL.halfWidth - 1.1), z: 20, arrive: { x: 0, z: -2.6, yaw: 0 } },
-  { area: 'treasury', to: 'hall', label: 'the Divan', x: 0, z: -3.6, arrive: { x: -(HALL.halfWidth - 2.2), z: 20, yaw: Math.PI / 2 } },
-  { area: 'hall', to: 'cellat', label: "the Cellat's chamber", x: HALL.halfWidth - 1.1, z: 20, arrive: { x: CHAMBER.x, z: -2.6, yaw: 0 } },
-  { area: 'cellat', to: 'hall', label: 'the Divan', x: CHAMBER.x, z: -3.5, arrive: { x: HALL.halfWidth - 2.2, z: 20, yaw: -Math.PI / 2 } },
+  { area: 'hall', to: 'library', get label() { return t('Kütüphaneye gir', 'Enter the Library') }, x: HALL.halfWidth - 1.1, z: 10, arrive: { x: 0, z: -2.6, yaw: 0 } },
+  { area: 'library', to: 'hall', get label() { return t('Divan salonuna dön', 'Back to the hall') }, x: 0, z: -3.6, arrive: { x: HALL.halfWidth - 2.2, z: 10, yaw: -Math.PI / 2 } },
+  { area: 'hall', to: 'treasury', get label() { return t('Hazineye gir', 'Enter the Treasury') }, x: -(HALL.halfWidth - 1.1), z: 20, arrive: { x: 0, z: -2.6, yaw: 0 } },
+  { area: 'treasury', to: 'hall', get label() { return t('Divan salonuna dön', 'Back to the hall') }, x: 0, z: -3.6, arrive: { x: -(HALL.halfWidth - 2.2), z: 20, yaw: Math.PI / 2 } },
+  { area: 'hall', to: 'cellat', get label() { return t('Cellat’ın odasına gir', 'Enter the Executioner’s chamber') }, x: HALL.halfWidth - 1.1, z: 20, arrive: { x: CHAMBER.x, z: -2.6, yaw: 0 } },
+  { area: 'cellat', to: 'hall', get label() { return t('Divan salonuna dön', 'Back to the hall') }, x: CHAMBER.x, z: -3.5, arrive: { x: HALL.halfWidth - 2.2, z: 20, yaw: -Math.PI / 2 } },
 ]
 
 type Circle = [number, number, number]
@@ -116,6 +118,7 @@ export function sit() {
 export function visitCellat() {
   const s = useCourt.getState()
   if (s.letterbox || s.execution) return
+  if (!s.unlocked) return s.set({ knock: visitCellat })
   sit()
   Object.assign(player, { x: CHAMBER.x, z: 5.8, yaw: 0, pitch: 0.13 })
   s.set({ walking: true, area: 'cellat', door: null, audienceId: null, hoverId: null, caption: null })
@@ -125,6 +128,7 @@ export function goThroughDoor() {
   const s = useCourt.getState()
   const door = DOORS.find((d) => d.area === s.area && d.to === s.door)
   if (!door || !s.walking) return
+  if (door.to === 'cellat' && !s.unlocked) return s.set({ knock: () => (s.set({ door: 'cellat' }), goThroughDoor()) })
   Object.assign(player, { x: door.arrive.x, z: door.arrive.z, yaw: door.arrive.yaw, pitch: 0.05 })
   escortThroughDoor(door.to)
   s.set({ area: door.to, door: null, audienceId: null, hoverId: null, caption: null })
@@ -136,6 +140,7 @@ export function walkFromUrl() {
   const area = q.get('area') as Area | null
   const w = q.get('walk')
   if (!area && w === null) return
+  if (area === 'cellat' && !useCourt.getState().unlocked) return
   const [x, z, yaw] = (w || '').split(',').map(Number)
   Object.assign(player, { x: (x || 0) + (area === 'cellat' ? CHAMBER.x : 0), z: Number.isFinite(z) ? z : area && area !== 'hall' ? -2.6 : 1.4, yaw: ((yaw || 0) * Math.PI) / 180, pitch: 0.08 })
   useCourt.getState().set({ walking: true, area: area ?? 'hall' })

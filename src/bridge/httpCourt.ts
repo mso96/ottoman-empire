@@ -1,3 +1,4 @@
+import { lang, useLang } from '../lang'
 import type { CourtBridge } from './types'
 import type { AgentSnapshot, ChatMessage, CourtEvent, DivanSummary, FermanDraft, Idea, Petition, Subject } from '../types'
 
@@ -15,6 +16,7 @@ import type { AgentSnapshot, ChatMessage, CourtEvent, DivanSummary, FermanDraft,
  *   POST /subjects/:id {do}            -> {told}        (do: stop, remove or pardon)
  *   GET  /gold                         -> {tokens, today}  (spent so far; optional)
  *   GET  /events                       -> text/event-stream, each `data:` is a CourtEvent
+ * Every one of them is asked with ?lang=tr or ?lang=en: the language for what the server itself says.
  */
 export class HttpCourt implements CourtBridge {
   readonly name: string
@@ -22,8 +24,10 @@ export class HttpCourt implements CourtBridge {
     this.name = `Live court (${base})`
   }
 
+  private at = (path: string) => `${this.base}${path}?lang=${lang()}`
+
   private async call<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(this.base + path, {
+    const res = await fetch(this.at(path), {
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     })
@@ -43,8 +47,8 @@ export class HttpCourt implements CourtBridge {
   issueFerman(ferman: FermanDraft) {
     return this.call<{ id: string }>('/fermans', { method: 'POST', body: JSON.stringify(ferman) })
   }
-  holdDivan(tongue?: 'tr') {
-    return this.call<DivanSummary>('/divan', { method: 'POST', body: JSON.stringify({ tongue }) })
+  holdDivan() {
+    return this.call<DivanSummary>('/divan', { method: 'POST', body: '{}' })
   }
   async nextIdea() {
     return (await this.call<Idea | undefined>('/ideas/next')) ?? null
@@ -71,14 +75,23 @@ export class HttpCourt implements CourtBridge {
     return this.call<{ tokens: number; today: number }>('/gold')
   }
   subscribe(onEvent: (e: CourtEvent) => void) {
-    const es = new EventSource(this.base + '/events')
-    es.onmessage = (m) => {
-      try {
-        onEvent(JSON.parse(m.data) as CourtEvent)
-      } catch {
-        /* ignore malformed events */
+    let es: EventSource
+    const listen = () => {
+      es = new EventSource(this.at('/events'))
+      es.onmessage = (m) => {
+        try {
+          onEvent(JSON.parse(m.data) as CourtEvent)
+        } catch {
+          /* ignore malformed events */
+        }
       }
     }
-    return () => es.close()
+    listen()
+    const other = useLang.subscribe((now, before) => {
+      if (now.lang === before.lang) return
+      es.close()
+      listen()
+    })
+    return () => (other(), es.close())
   }
 }

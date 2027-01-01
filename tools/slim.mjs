@@ -2,15 +2,19 @@
 // Works on the built copy only. The originals in public/ stay as they are.
 // Pictures become WebP beside their old name (server/palace.mjs hands out x.webp when x.jpg is asked for),
 // models and props are packed with meshopt, which the page already knows how to open.
-import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join, relative } from 'node:path'
 import { Logger, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
-import { dedup, quantize, reorder, resample } from '@gltf-transform/functions'
+import { dedup, quantize, reorder, resample, textureCompress } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import sharp from 'sharp'
 
+// --site: for a plain web host (npm run demo). Names really change to .webp, the recorded voices come along,
+// and phones get a copy with smaller pictures under lite/.
+const site = process.argv.includes('--site')
 const dist = process.argv[2] ?? 'dist'
+const lite = join(dist, 'lite')
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]))
 const size = () => files(dist).reduce((n, f) => n + statSync(f).size, 0)
 const before = size()
@@ -18,7 +22,13 @@ const before = size()
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
 
-for (const f of files(dist).filter((f) => /\.(glb|gltf)$/.test(f))) {
+/** a few at a time */
+async function each(list, work, hands = 6) {
+  const left = [...list]
+  await Promise.all(Array.from({ length: hands }, async () => { while (left.length) await work(left.shift()) }))
+}
+
+await each(files(dist).filter((f) => /\.(glb|gltf)$/.test(f)), async (f) => {
   const doc = (await io.read(f)).setLogger(new Logger(Logger.Verbosity.ERROR))
   // one grid for the whole figure: its clothes and body share a skeleton and must not drift apart
   // without a skeleton the parts are moved by the page (the condemned man's head), so their places stay untouched
@@ -26,16 +36,33 @@ for (const f of files(dist).filter((f) => /\.(glb|gltf)$/.test(f))) {
   await doc.transform(dedup(), resample(), reorder({ encoder: MeshoptEncoder }), quantize({ pattern, quantizationVolume: 'scene', quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 14, quantizeWeight: 8 }))
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
   await io.write(f, doc)
+  if (site && f.endsWith('.glb')) {
+    await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 80 }))
+    mkdirSync(join(lite, 'models'), { recursive: true })
+    await io.write(join(lite, relative(dist, f)), doc)
+  }
+})
+if (site) {
+  for (const f of files(join(dist, 'props')).filter((f) => f.endsWith('.gltf'))) writeFileSync(f, readFileSync(f, 'utf8').replace(/\.(jpe?g|png)"/g, '.webp"').replace(/"image\/(jpeg|png)"/g, '"image/webp"'))
+  for (const d of ['props', 'art', 'tex2k']) cpSync(join(dist, d), join(lite, d), { recursive: true })
+  await each(files(lite).filter((f) => /\.(jpe?g|png)$/.test(f)), async (f) => {
+    const { width, height } = await sharp(f).metadata()
+    writeFileSync(f, await sharp(f).resize({ width: Math.max(256, width >> 1), height: Math.max(256, height >> 1), fit: 'fill' }).toBuffer())
+  })
+  if (existsSync('demo/voices')) cpSync('demo/voices', join(dist, 'voices'), { recursive: true })
 }
 
-for (const f of files(dist).filter((f) => /\.(jpe?g|png)$/.test(f))) {
+await each(files(dist).filter((f) => /\.(jpe?g|png)$/.test(f)), async (f) => {
   // normal maps lean on exact colour, so they are packed more gently
   const exact = /_nor_gl/.test(f)
   const out = await sharp(f).webp({ quality: exact ? 88 : 82, smartSubsample: true, effort: 6 }).toBuffer()
-  if (out.length >= statSync(f).size) continue
+  if (!site && out.length >= statSync(f).size) return
   writeFileSync(f.slice(0, -extname(f).length) + '.webp', out)
   rmSync(f)
-}
+})
+
+// what a shared link shows stays a .jpg: not every app opens the others
+if (site) cpSync('demo/preview.jpg', join(dist, 'preview.jpg'))
 
 // The room's light is blurred before use: half the width lights it the same.
 for (const f of files(dist).filter((f) => f.endsWith('_2k.hdr'))) writeFileSync(f, halve(readFileSync(f)))

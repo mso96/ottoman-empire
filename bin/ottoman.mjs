@@ -7,7 +7,7 @@ import { findOrca, orcaSource } from '../server/orcaSource.mjs'
 
 const { values: v } = parseArgs({ options: { port: { type: 'string', default: '5317' }, source: { type: 'string' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } })
 if (v.help) {
-  console.log(`Ottoman: your AI agents, as the court of a palace.
+  console.log(`Ottoman Empire: your AI agents, as the court of a palace.
 
   --source claude|orca   where your agents are (found by itself)
   --port 5317            another port
@@ -19,7 +19,7 @@ Everything runs on this computer. Keys and settings are kept in ~/.ottoman`)
 const orca = v.source === 'claude' ? null : findOrca()
 const claude = orca ? null : findClaude()
 if (v.source === 'orca' && !orca) fail('Orca was not found on this computer.')
-if (!orca && !claude) fail('No agents found. Ottoman needs Claude Code: https://code.claude.com/docs/en/setup')
+if (!orca && !claude) fail('No agents found. Ottoman Empire needs Claude Code: https://code.claude.com/docs/en/setup')
 if (claude) {
   const version = claudeVersion(claude)
   if (!newEnough(version)) fail(`Claude Code ${version ?? ''} is too old for the palace. Run: claude update`)

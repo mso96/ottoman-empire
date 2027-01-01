@@ -1,4 +1,5 @@
 import { VOICE_API } from './env'
+import { lang, t, useLang, type Lang } from './lang'
 import { useCourt } from './store'
 import { court } from './bridge'
 import { motion } from './motion'
@@ -42,7 +43,7 @@ export async function toggleTalk() {
     if (mine !== attempt) return mic.close()
     let pass: { url: string; voices: Record<string, string> }
     try {
-      const r = await fetch(`${API}/live`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const r = await fetch(`${API}/live?lang=${lang()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `${r.status}`)
       pass = await r.json()
     } catch (e) {
@@ -63,10 +64,10 @@ export async function toggleTalk() {
       live: 'off',
       earNote:
         name === 'NotAllowedError'
-          ? 'The microphone is not allowed here. Press again and choose Allow. If nothing asks: open ' + location.host + ' in Chrome.'
+          ? t(`Burada mikrofona izin yok. Bir daha basıp “İzin ver”i seçin. Soran olmazsa ${location.host} adresini Chrome’da açın.`, `The microphone is not allowed here. Press again and choose Allow. If nothing asks: open ${location.host} in Chrome.`)
           : name === 'NotFoundError'
-            ? 'This computer has no microphone.'
-            : `We could not begin to talk: ${message}`,
+            ? t('Bu bilgisayarda mikrofon yok.', 'This computer has no microphone.')
+            : `${t('Konuşmaya başlayamadık', 'We could not begin to talk')}: ${message}`,
     })
   }
 }
@@ -79,6 +80,11 @@ export function endTalk() {
   if (S().live !== 'off') S().set({ live: 'off' })
   sound.duck(false)
 }
+
+// another language is another conversation
+useLang.subscribe((now, before) => {
+  if (now.lang !== before.lang && S().live !== 'off') endTalk()
+})
 
 // ---------- the microphone ----------
 
@@ -142,73 +148,87 @@ const fromPcm = (b64: string) => {
 
 // ---------- what the court knows ----------
 
-const STATE = { working: 'ÇALIŞIYOR', waiting: 'SULTANDAN CEVAP BEKLİYOR', done: 'bitti, emir bekliyor', idle: 'dinleniyor' }
-const LABEL: Record<string, string> = { mimar: 'Mimar', muneccim: 'Muneccim', defterdar: 'Defterdar', katip: 'Katip', cellat: 'Cellat' }
+const state = () => t({ working: 'ÇALIŞIYOR', waiting: 'SULTANDAN CEVAP BEKLİYOR', done: 'bitti, emir bekliyor', idle: 'dinleniyor' }, { working: 'AT WORK', waiting: 'WAITS FOR THE SULTAN’S ANSWER', done: 'finished, awaits an order', idle: 'at rest' })
+/** whose words are whose, in what the service sends (LABELS in server/live.mjs) */
+const LABELS: Record<Lang, Record<string, string>> = {
+  tr: { mimar: 'Mimar', muneccim: 'Muneccim', defterdar: 'Defterdar', katip: 'Katip', cellat: 'Cellat', sadrazam: 'Sadrazam' },
+  en: { mimar: 'Architect', muneccim: 'Astrologer', defterdar: 'Treasurer', katip: 'Scribe', cellat: 'Executioner', sadrazam: 'Vizier' },
+}
+const label = (id: string) => LABELS[lang()][id]
+/** they carry an agent; the Sadrazam knows them all */
+const SEATED = ['mimar', 'muneccim', 'defterdar', 'katip', 'cellat']
 function lineOf(id: string) {
   const a = S().agents[id]
-  if (!a || a.real === null) return `- ${LABEL[id]}: ajan taşımıyor.`
+  if (!a || a.real === null) return `- ${label(id)}: ${t('ajan taşımıyor', 'carries no agent')}.`
   const ask = S().petitions.find((p) => p.agentId === id)
   const asked = a.chat.filter((m) => m.from === 'sultan').at(-1)?.text
-  return hideSecrets(`- ${LABEL[id]}: "${a.real?.name ?? a.report.title}" işi (${a.report.title}), ${STATE[a.status]}. ${a.brief ?? a.report.summary}${asked ? ` Son emir: ${asked.slice(0, 160)}` : ''}${ask ? ` SULTANA SORUSU VAR: ${ask.text}` : ''}`)
+  const work = `"${a.real?.name ?? a.report.title}"`
+  return hideSecrets(`- ${label(id)}: ${t(`${work} işi`, `the work ${work}`)} (${a.report.title}), ${state()[a.status]}. ${a.brief ?? a.report.summary}${asked ? ` ${t('Son emir', 'Last order')}: ${asked.slice(0, 160)}` : ''}${ask ? ` ${t('SULTANA SORUSU VAR', 'HAS A QUESTION FOR THE SULTAN')}: ${ask.text}` : ''}`)
 }
-const realm = () => [...Object.keys(LABEL).map(lineOf), `Hazine: ${goldLine()} (harcanan her token bir altın)`].join('\n')
+const realm = () => [...SEATED.map(lineOf), `${t('Hazine', 'Treasury')}: ${goldLine()} (${t('harcanan her token bir altın', 'every token spent is a piece of gold')})`].join('\n')
 
 // ---------- what the court may do ----------
 
 /** what the Sultan said since a paper was put before them */
 let since: string[] = []
 const allowed = () => since.some(agreed)
-const NOT_YET = 'Gönderilmedi: Sultan henüz açıkça onaylamadı. Kısaca sor ve cevabını bekle.'
+const notYet = () => t('Gönderilmedi: Sultan henüz açıkça onaylamadı. Kısaca sor ve cevabını bekle.', 'Not sent: the Sultan has not clearly agreed yet. Ask briefly and wait for the answer.')
+const wrong = (tr: string, en: string): never => {
+  throw new Error(t(tr, en))
+}
 
 const tools: Record<string, (p: Record<string, string>) => Promise<string> | string> = {
   ajana_bak({ kim }) {
     const a = S().agents[kim]
-    if (!a || a.real === null) return 'Bu saraylı ajan taşımıyor.'
-    return hideSecrets([`Durum: ${STATE[a.status]}. ${a.report.summary}`, ...a.report.bullets, 'Son konuşma:', ...a.chat.filter((m) => m.from !== 'system').slice(-10).map((m) => `${m.from === 'sultan' ? 'Sultan' : 'Ajan'}: ${m.text}`)].join('\n')).slice(0, 6000)
+    if (!a || a.real === null) return t('Bu saraylı ajan taşımıyor.', 'This courtier carries no agent.')
+    return hideSecrets([`${t('Durum', 'State')}: ${state()[a.status]}. ${a.report.summary}`, ...a.report.bullets, t('Son konuşma:', 'Said lately:'), ...a.chat.filter((m) => m.from !== 'system').slice(-10).map((m) => `${m.from === 'sultan' ? 'Sultan' : t('Ajan', 'Agent')}: ${m.text}`)].join('\n')).slice(0, 6000)
   },
   async sadrazama_sor({ soru }) {
-    if (!soru?.trim()) return 'Hata: soru yok.'
+    if (!soru?.trim()) return wrong('soru yok.', 'there is no question.')
     const said = await court.sendMessage('sadrazam', soru.trim())
     S().pushChat('sadrazam', said)
-    return `Şimdi yalnız şunu söyle; başına sonuna tek kelime ekleme:\n<Sadrazam>${said.text}</Sadrazam>`
+    return `${t('Şimdi yalnız şunu söyle; başına sonuna tek kelime ekleme', 'Now say only this, without a word before or after it')}:\n<${label('sadrazam')}>${said.text}</${label('sadrazam')}>`
   },
   emir_hazirla({ kim, metin, cevap }) {
-    if (!LABEL[kim] || !metin?.trim()) return 'Hata: kime ve ne olduğu belli değil.'
-    if (S().agents[kim]?.real === null) return 'Hata: bu saraylı ajan taşımıyor, emir gidemez.'
+    if (!SEATED.includes(kim) || !metin?.trim()) return wrong('kime ve ne olduğu belli değil.', 'it is not clear to whom, and what.')
+    if (S().agents[kim]?.real === null) return wrong('bu saraylı ajan taşımıyor, emir gidemez.', 'this courtier carries no agent, so no order can go out.')
     const answers = String(cevap) !== 'true' ? undefined : S().petitions.find((p) => p.agentId === kim)
     S().set({ order: { to: kim, text: metin.trim(), answers }, petition: null, sentence: null })
     since = []
     void summon(kim, '')
-    return 'Kâğıtta, gönderilmedi. Şimdi yalnız şunu söyle: "Hemen başlatayım mı?"'
+    return t('Kâğıtta, gönderilmedi. Şimdi yalnız şunu söyle: "Hemen başlatayım mı?"', 'It is on the paper, not sent. Now say only this: "Shall I begin?"')
   },
   async emri_gonder() {
-    if (!S().order) return 'Hata: kâğıtta emir yok.'
-    if (!allowed()) return NOT_YET
+    if (!S().order) return wrong('kâğıtta emir yok. Önce emir_hazirla ile yaz, sonra yeniden sor.', 'there is no order on the paper. Write it with emir_hazirla first, then ask again.')
+    if (!allowed()) return notYet()
     since = []
-    return (await sendQuietly()) ? 'Gerçek ajana gitti. Yalnız şunu söyle: "Başladım, Hünkârım."' : 'Hata: emir ajana ulaşmadı.'
+    return (await sendQuietly()) ? t('Gerçek ajana gitti. Yalnız şunu söyle: "Başladım, Hünkârım."', 'It went to the real agent. Say only this: "I have begun, my Sultan."') : wrong('emir ajana ulaşmadı.', 'the order did not reach the agent.')
   },
   vazgec() {
     dropMatter()
     if (S().audienceId) dismiss()
-    return 'İptal edildi, hiçbir şey gitmedi.'
+    return t('İptal edildi, hiçbir şey gitmedi.', 'Called off. Nothing was sent.')
   },
   async cellat_hazirla({ eylem, kimler }) {
     await loadSubjects()
     const s = sentenceOf(`cellat ${kimler} ${eylem === 'durdur' ? 'durdur' : 'sil'}`, S().subjects, true)
-    if (!s || s.unclear.length || !s.on.length) return `Hata: kim olduğu anlaşılmadı. Ajanlar: ${S().subjects.filter((a) => !a.away).map((a) => `${a.workspace}${a.seat ? ` (${a.seat})` : ''}`).join(', ')}`
+    if (!s || s.unclear.length || !s.on.length) {
+      const all = S().subjects.filter((a) => !a.away).map((a) => `${a.workspace}${a.seat ? ` (${a.seat})` : ''}`).join(', ')
+      return wrong(`kim olduğu anlaşılmadı. Ajanlar: ${all}`, `it is not clear who is meant. Agents: ${all}`)
+    }
     const on = eylem === 'durdur' ? s.on.filter((a) => a.status === 'working') : s.on
-    if (!on.length) return 'Durduracak iş yok: zaten dinleniyor.'
+    if (!on.length) return t('Durduracak iş yok: zaten dinleniyor.', 'Nothing to stop: it is already at rest.')
     S().set({ sentence: { act: eylem === 'durdur' ? 'stop' : 'remove', on }, order: null, petition: null })
     since = []
     void summon('cellat', '')
-    return `Hazır, uygulanmadı: ${on.map((a) => a.name).join(', ')}. Cellat kısaca onay istesin.`
+    return t(`Hazır, uygulanmadı: ${on.map((a) => a.name).join(', ')}. Cellat kısaca onay istesin.`, `Ready, not carried out: ${on.map((a) => a.name).join(', ')}. Let the Executioner briefly ask for a yes.`)
   },
   cellat_uygula() {
-    if (!S().sentence) return 'Hata: hazırlanmış ceza yok.'
-    if (!allowed()) return NOT_YET
+    if (!S().sentence) return wrong('hazırlanmış ceza yok.', 'no sentence has been prepared.')
+    if (!allowed()) return notYet()
     since = []
     void carryOut()
-    return 'Başladı, sahnesi oynuyor. Hiç konuşma, skip_turn kullan.'
+    return t('Başladı, sahnesi oynuyor. Hiç konuşma, skip_turn kullan.', 'It has begun, and its scene is playing. Say nothing, use skip_turn.')
   },
   goster({ ne }) {
     if (ne === 'hazine') setTimeout(watchChest(), 7000)
@@ -216,17 +236,17 @@ const tools: Record<string, (p: Record<string, string>) => Promise<string> | str
     else if (ne === 'topla') reassemble()
     else if (ne === 'divan') {
       endTalk()
-      void holdDivan('tr')
-    } else return 'Hata: böyle bir şey yok.'
-    return 'Oldu.'
+      void holdDivan()
+    } else return wrong('böyle bir şey yok.', 'there is no such thing.')
+    return t('Oldu.', 'Done.')
   },
 }
 
 // ---------- the conversation ----------
 
 const MUTTER = /skip_turn|stay(ing)? (quiet|silent)|not (directed|addressed)|(saraya|bana|bize) (söylenm|değil|yönelik)|sessiz kal|^\s*(bu|this|sultan) .{0,60}(soru|söz|utterance|sounds)/i
-const TAG = /<(Sadrazam|Mimar|Muneccim|Defterdar|Katip|Cellat)>([\s\S]*?)(?:<\/\1>|$)/g
-const ID: Record<string, string> = { Sadrazam: 'sadrazam', ...Object.fromEntries(Object.entries(LABEL).map(([id, l]) => [l, id])) }
+const ID: Record<string, string> = Object.fromEntries(Object.values(LABELS).flatMap((l) => Object.entries(l).map(([id, name]) => [name, id])))
+const TAG = new RegExp(`<(${Object.keys(ID).join('|')})>([\\s\\S]*?)(?:</\\1>|$)`, 'g')
 /** "<Mimar>…</Mimar> …" as who says what */
 export function parts(text: string) {
   const out: { id: string; text: string }[] = []
@@ -297,12 +317,12 @@ function open(url: string, voices: Record<string, string>, mic: Awaited<ReturnTy
   ws.onopen = () => send({ type: 'conversation_initiation_client_data', dynamic_variables: { saray: realm() } })
 
   // the court hears of changes while it talks
-  const told: Record<string, string> = Object.fromEntries(Object.keys(LABEL).map((id) => [id, lineOf(id)]))
+  const told: Record<string, string> = Object.fromEntries(SEATED.map((id) => [id, lineOf(id)]))
   const news = setInterval(() => {
-    const fresh = Object.keys(LABEL).filter((id) => lineOf(id) !== told[id])
+    const fresh = SEATED.filter((id) => lineOf(id) !== told[id])
     if (!fresh.length) return
     fresh.forEach((id) => (told[id] = lineOf(id)))
-    send({ type: 'contextual_update', text: `Sarayın hâli değişti (sorulmadan söz etme):\n${fresh.map((id) => told[id]).join('\n')}` })
+    send({ type: 'contextual_update', text: `${t('Sarayın hâli değişti (sorulmadan söz etme)', 'The state of the palace has changed (do not bring it up unasked)')}:\n${fresh.map((id) => told[id]).join('\n')}` })
   }, 3000)
   // nobody pays for a forgotten microphone
   let away = 0
@@ -379,15 +399,17 @@ function open(url: string, voices: Record<string, string>, mic: Awaited<ReturnTy
         voice.stop()
         turns = []
         quiet()
-        let result = `Hata: ${tool_name} diye bir şey yok.`
+        let failed = false
+        let result: string
         try {
-          if (Object.hasOwn(tools, tool_name)) result = await tools[tool_name](parameters ?? {})
+          result = Object.hasOwn(tools, tool_name) ? await tools[tool_name](parameters ?? {}) : wrong(`${tool_name} diye bir şey yok.`, `there is no ${tool_name}.`)
         } catch (e) {
-          result = `Hata: ${(e as Error).message}`
+          failed = true
+          result = `${t('Hata', 'Error')}: ${(e as Error).message}`
         }
         doing--
         deafUntil = performance.now() + 150
-        return send({ type: 'client_tool_result', tool_call_id, result, is_error: result.startsWith('Hata') })
+        return send({ type: 'client_tool_result', tool_call_id, result, is_error: failed })
       }
     }
   }
@@ -412,7 +434,7 @@ function open(url: string, voices: Record<string, string>, mic: Awaited<ReturnTy
       if (over) return
       const early = S().live === 'opening'
       endTalk()
-      if (early || (e.code !== 1000 && e.code !== 1005)) S().set({ earNote: `The conversation ended: ${e.reason || 'the line was cut'}. Press M to go on.` })
+      if (early || (e.code !== 1000 && e.code !== 1005)) S().set({ earNote: t(`Konuşma bitti: ${e.reason || 'hat kesildi'}. Sürdürmek için M’ye basın.`, `The conversation ended: ${e.reason || 'the line was cut'}. Press M to go on.`) })
     }, rest * 1000)
   }
   return { ws, end }

@@ -1,17 +1,27 @@
 import type { AgentDef } from '../types'
+import { t } from '../lang'
 import { CELLAT_HOME } from './chamber'
 
 // The court: five before the throne and the Cellat in his chamber. The Sultan sits at (0, 0) looking
 // toward +z; from the seat, "right" is -x. Models come from /models/<id>.glb, built by tools/characters
 // at true height (scale 1: a turban must not count toward the automatic 1.78 m).
+// Their names are read anew each time, so they follow the language of the palace.
 
 export const AGENTS: AgentDef[] = [
   {
     id: 'sadrazam',
-    title: 'Sadrazam',
-    epithet: 'Grand Vizier',
-    role: 'Chief of Staff & Product',
-    duty: 'Runs the court, decides what gets built next and hands out the work.',
+    get title() {
+      return t('Sadrazam', 'Grand Vizier')
+    },
+    get to() {
+      return t('Sadrazam’a', 'the Grand Vizier')
+    },
+    get role() {
+      return t('Bütün işlerin başı', 'Chief of Staff & Product')
+    },
+    get duty() {
+      return t('Sarayı yönetir, sırada ne olduğuna karar verir, işi dağıtır.', 'Runs the court, decides what gets built next and hands out the work.')
+    },
     spot: [-2.5, 2.8],
     pose: 'stand',
     council: true,
@@ -22,10 +32,18 @@ export const AGENTS: AgentDef[] = [
   },
   {
     id: 'katip',
-    title: 'Kâtip',
-    epithet: 'Royal Scribe',
-    role: 'Executive Assistant',
-    duty: 'Stands by the throne with his tablet: reminders, replies and fresh ideas.',
+    get title() {
+      return t('Kâtip', 'Scribe')
+    },
+    get to() {
+      return t('Kâtip’e', 'the Scribe')
+    },
+    get role() {
+      return t('Özel kalem', 'Executive Assistant')
+    },
+    get duty() {
+      return t('Tahtın yanında tabletiyle durur: hatırlatmalar, cevaplar, yeni fikirler.', 'Stands by the throne with his tablet: reminders, replies and fresh ideas.')
+    },
     spot: [1.95, 1.5],
     pose: 'stand',
     eye: 1.56,
@@ -35,10 +53,18 @@ export const AGENTS: AgentDef[] = [
   },
   {
     id: 'mimar',
-    title: 'Mimar Sinan',
-    epithet: 'Chief Architect',
-    role: 'CTO & Bot Architect',
-    duty: 'Builds the engine room and every new agent: architecture, uptime, releases.',
+    get title() {
+      return t('Mimar Sinan', 'Architect Sinan')
+    },
+    get to() {
+      return t('Mimar Sinan’a', 'Architect Sinan')
+    },
+    get role() {
+      return t('Yazılım ve ajan mimarı', 'CTO & Bot Architect')
+    },
+    get duty() {
+      return t('Makine dairesini ve her yeni ajanı o kurar: yapı, süreklilik, sürümler.', 'Builds the engine room and every new agent: architecture, uptime, releases.')
+    },
     spot: [-2.9, 5.4],
     pose: 'stand',
     council: true,
@@ -49,10 +75,18 @@ export const AGENTS: AgentDef[] = [
   },
   {
     id: 'defterdar',
-    title: 'Defterdar',
-    epithet: 'Treasurer',
-    role: 'Growth & Revenue Analyst',
-    duty: 'Counts every akçe: revenue, growth, key numbers.',
+    get title() {
+      return t('Defterdar', 'Treasurer')
+    },
+    get to() {
+      return t('Defterdar’a', 'the Treasurer')
+    },
+    get role() {
+      return t('Gelir ve büyüme', 'Growth & Revenue Analyst')
+    },
+    get duty() {
+      return t('Her akçeyi sayar: gelir, büyüme, önemli rakamlar.', 'Counts every coin: revenue, growth, key numbers.')
+    },
     spot: [2.7, 4.5],
     pose: 'stand',
     council: true,
@@ -63,10 +97,18 @@ export const AGENTS: AgentDef[] = [
   },
   {
     id: 'muneccim',
-    title: 'Müneccimbaşı',
-    epithet: 'Royal Astrologer',
-    role: 'Research, Social & Marketing',
-    duty: 'Reads the stars and the feeds; predicts trends and brings the crowds.',
+    get title() {
+      return t('Müneccimbaşı', 'Astrologer')
+    },
+    get to() {
+      return t('Müneccimbaşı’na', 'the Astrologer')
+    },
+    get role() {
+      return t('Araştırma ve tanıtım', 'Research, Social & Marketing')
+    },
+    get duty() {
+      return t('Yıldızları da akışları da okur; eğilimleri sezer, kalabalıkları getirir.', 'Reads the stars and the feeds; predicts trends and brings the crowds.')
+    },
     spot: [2.4, 7.0],
     pose: 'stand',
     council: true,
@@ -77,10 +119,18 @@ export const AGENTS: AgentDef[] = [
   },
   {
     id: 'cellat',
-    title: 'Cellat',
-    epithet: 'Executioner',
-    role: 'QA Lead',
-    duty: 'Executes bugs, kills bad ideas, retires dead tasks. Lives in his chamber below.',
+    get title() {
+      return t('Cellat', 'Executioner')
+    },
+    get to() {
+      return t('Cellat’a', 'the Executioner')
+    },
+    get role() {
+      return t('Hata avcısı', 'QA Lead')
+    },
+    get duty() {
+      return t('Hataları infaz eder, kötü fikirleri öldürür, biten işleri kaldırır. Aşağıdaki odasında yaşar.', 'Executes bugs, kills bad ideas, retires dead tasks. Lives in his chamber below.')
+    },
     spot: CELLAT_HOME,
     pose: 'stand',
     eye: 1.86,

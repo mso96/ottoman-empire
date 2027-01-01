@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { t } from '../lang'
 import { useCourt } from '../store'
-import { AGENTS } from '../data/agents'
+import { AGENTS, AGENT_BY_ID } from '../data/agents'
 import { answer, cancelOrder, carryOut, spare, editOrder, later, nameOf, propose, sendAnswer, sendOrder } from '../command'
 import type { Petition } from '../types'
 import { Crest } from './Crest'
@@ -32,13 +33,13 @@ export function ArzCard() {
 function PetitionPaper({ p }: { p: Petition }) {
   const [text, setText] = useState('')
   return (
-    <aside className="arz" aria-label={`Petition from the ${nameOf(p.agentId)}`}>
+    <aside className="arz" aria-label={t(`${nameOf(p.agentId)} arz ediyor`, `Petition from ${AGENT_BY_ID[p.agentId]?.to}`)}>
       <header>
         <Crest id={p.agentId} size={34} />
         <div>
-          <b>Arz</b>
+          <b>{t('Arz', 'Petition')}</b>
           <small>
-            <span lang="tr">{nameOf(p.agentId)}</span> · {p.from}
+            {nameOf(p.agentId)} · {p.from}
           </small>
         </div>
       </header>
@@ -47,10 +48,10 @@ function PetitionPaper({ p }: { p: Petition }) {
       {p.yesNo && (
         <div className="arz__row">
           <button className="gbtn gbtn--wax" onClick={() => void answer('yes')}>
-            Olur
+            {t('Olur', 'Yes')}
           </button>
           <button className="gbtn gbtn--ink" onClick={() => void answer('no')}>
-            Olmaz
+            {t('Olmaz', 'No')}
           </button>
         </div>
       )}
@@ -60,13 +61,13 @@ function PetitionPaper({ p }: { p: Petition }) {
           void sendAnswer(p, text.trim())
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={p.yesNo ? 'Or answer in your own words' : 'Answer in your own words'} aria-label="Your answer" />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={p.yesNo ? t('Ya da kendi sözünüzle cevap verin', 'Or answer in your own words') : t('Kendi sözünüzle cevap verin', 'Answer in your own words')} aria-label={t('Cevabınız', 'Your answer')} />
         <button className="gbtn gbtn--ink" disabled={!text.trim()}>
-          Send
+          {t('Gönder', 'Send')}
         </button>
       </form>
       <button className="arz__later" onClick={later}>
-        Later
+        {t('Sonra', 'Later')}
       </button>
     </aside>
   )
@@ -76,19 +77,19 @@ function OrderPaper() {
   const order = useCourt((s) => s.order)!
   const agents = useCourt((s) => s.agents)
   return (
-    <aside className="arz" aria-label="Your order, not sent yet">
+    <aside className="arz" aria-label={t('Emriniz, henüz gönderilmedi', 'Your order, not sent yet')}>
       <header>
         {order.to && <Crest id={order.to} size={34} />}
         <div>
-          <b>{order.answers ? 'Your answer' : 'Your order'}</b>
-          <small>{order.to ? <>To: <span lang="tr">{nameOf(order.to)}</span>. Not sent yet.</> : 'To whom?'}</small>
+          <b>{order.answers ? t('Cevabınız', 'Your answer') : t('Emriniz', 'Your order')}</b>
+          <small>{order.to ? t(`${AGENT_BY_ID[order.to]?.to}. Henüz gönderilmedi.`, `To ${AGENT_BY_ID[order.to]?.to}. Not sent yet.`) : t('Kime?', 'To whom?')}</small>
         </div>
       </header>
-      <textarea value={order.text} onChange={(e) => editOrder(e.target.value)} rows={Math.min(8, 2 + Math.floor(order.text.length / 38))} aria-label="The order" />
+      <textarea value={order.text} onChange={(e) => editOrder(e.target.value)} rows={Math.min(8, 2 + Math.floor(order.text.length / 38))} aria-label={t('Emir', 'The order')} />
       {!order.to && (
         <div className="arz__row">
           {AGENTS.filter((a) => a.id !== 'sadrazam' && agents[a.id]?.real !== null).map((a) => (
-            <button key={a.id} className="gbtn gbtn--ink" lang="tr" onClick={() => void propose(a.id, order.text)}>
+            <button key={a.id} className="gbtn gbtn--ink" onClick={() => void propose(a.id, order.text)}>
               {a.title}
             </button>
           ))}
@@ -97,11 +98,11 @@ function OrderPaper() {
       <div className="arz__row">
         {order.to && (
           <button className="gbtn gbtn--wax" disabled={!order.text.trim()} onClick={() => void sendOrder()}>
-            Send it
+            {t('Gönder', 'Send it')}
           </button>
         )}
         <button className="gbtn gbtn--ink" onClick={() => void cancelOrder()}>
-          {order.answers ? 'Back' : 'Never mind'}
+          {order.answers ? t('Geri', 'Back') : t('Vazgeç', 'Never mind')}
         </button>
       </div>
     </aside>
@@ -111,12 +112,12 @@ function OrderPaper() {
 function SentencePaper() {
   const { act, on } = useCourt((s) => s.sentence)!
   return (
-    <aside className="arz" aria-label="The Cellat asks for your word">
+    <aside className="arz" aria-label={t('Cellat sözünüzü bekliyor', 'The Executioner asks for your word')}>
       <header>
         <Crest id="cellat" size={34} />
         <div>
-          <b>{act === 'stop' ? 'Stop the work?' : 'Off with the head?'}</b>
-          <small>Nothing has happened yet.</small>
+          <b>{act === 'stop' ? t('İş durdurulsun mu?', 'Stop the work?') : t('Kellesi gitsin mi?', 'Off with the head?')}</b>
+          <small>{t('Henüz bir şey olmadı.', 'Nothing has happened yet.')}</small>
         </div>
       </header>
       {on.map((a) => (
@@ -127,15 +128,15 @@ function SentencePaper() {
       ))}
       <p className="arz__fine">
         {act === 'stop'
-          ? 'It is told to drop what it is doing now. Its files and its chat stay.'
-          : 'It leaves the palace. If it is working, it is told to stop. Its files and its chat are kept, and you can pardon it.'}
+          ? t('Şu an yaptığı işi bırakması söylenir. Dosyaları ve sohbeti kalır.', 'It is told to drop what it is doing now. Its files and its chat stay.')
+          : t('Saraydan gider. Çalışıyorsa durması söylenir. Dosyaları ve sohbeti kalır, isterseniz affedersiniz.', 'It leaves the palace. If it is working, it is told to stop. Its files and its chat are kept, and you can pardon it.')}
       </p>
       <div className="arz__row">
-        <button className="gbtn gbtn--wax" lang="tr" onClick={() => void carryOut()}>
-          Kellesini al
+        <button className="gbtn gbtn--wax" onClick={() => void carryOut()}>
+          {t('Kellesini al', 'Off with its head')}
         </button>
-        <button className="gbtn gbtn--ink" lang="tr" onClick={() => void spare()}>
-          Bağışla
+        <button className="gbtn gbtn--ink" onClick={() => void spare()}>
+          {t('Bağışla', 'Spare it')}
         </button>
       </div>
     </aside>

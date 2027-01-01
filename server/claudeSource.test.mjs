@@ -13,11 +13,13 @@ mkdirSync(join(projects, '-my-app'), { recursive: true })
 mkdirSync(work)
 const state = join(dir, 'state.json')
 const calls = join(dir, 'calls.jsonl')
+const slow = join(dir, 'slow')
 const cli = join(dir, 'claude')
 writeFileSync(calls, '')
+writeFileSync(slow, '0')
 writeFileSync(cli, `#!/usr/bin/env node
 const fs = require('fs'), a = process.argv.slice(2)
-if (a[0] === 'agents') { console.log(fs.readFileSync(${JSON.stringify(state)}, 'utf8')); process.exit() }
+if (a[0] === 'agents') { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, +fs.readFileSync(${JSON.stringify(slow)}, 'utf8')); console.log(fs.readFileSync(${JSON.stringify(state)}, 'utf8')); process.exit() }
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(a) + '\\n')
 if (a[0] === '--resume') console.log('backgrounded · ' + a[1].slice(0, 8))
 `, { mode: 0o755 })
@@ -68,6 +70,18 @@ test('two orders in a row: the second waits for the first', async () => {
   await until(() => said_().length === 4)
   assert.equal(said_().at(-1).at(-1), 'two')
   await s.stop({ id: ID.bg })
+})
+test('on a busy computer a waiting order is still carried only once', async () => {
+  const s = fresh()
+  await s.send({ id: ID.bg }, 'one')
+  await s.send({ id: ID.bg }, 'two')
+  // looking around now takes longer than the pause between two looks
+  writeFileSync(slow, '150')
+  appendFileSync(file(ID.bg), line('user', 'one') + line('assistant', [{ type: 'text', text: 'Done one.' }]))
+  await until(() => said_().length >= 4)
+  await new Promise((r) => setTimeout(r, 700))
+  writeFileSync(slow, '0')
+  assert.deepEqual(said_().map((a) => a.at(-1)), ['aaaaaaaa', 'one', 'aaaaaaaa', 'two'])
 })
 test('a terminal is only watched', async () => {
   const s = fresh()

@@ -306,12 +306,96 @@ export const sound = {
     this.thud(70, 0.5, 0.7)
     this.noise(0.15, 900, 0.15)
   },
-  chop() {
-    this.noise(0.25, 4000, 0.25)
-    setTimeout(() => this.thud(55, 0.6, 0.8), 120)
+  /** the axe; through a door only its weight is heard, and the iron rings rattle */
+  chop(behindDoor = false) {
+    this.noise(0.25, behindDoor ? 420 : 4000, behindDoor ? 0.6 : 0.25)
+    if (behindDoor) setTimeout(() => this.noise(0.18, 3400, 0.06), 190)
+    setTimeout(() => this.thud(behindDoor ? 90 : 55, 0.6, 0.8), 120)
   },
   davul() {
     ;[0, 0.45, 0.9, 1.15].forEach((d) => setTimeout(() => this.thud(60, 0.7, 0.6), d * 1000))
+  },
+  /**
+   * The Sultan comes down the hall: low horns swell under the drums of the mehter, and both stop at the blow with which
+   * he sits, `len` seconds from now. Returns how to cut it short.
+   */
+  entrance(len: number) {
+    if (muted || !ctx) return () => {}
+    const c = ctx
+    const t0 = c.currentTime + 0.05
+    const end = t0 + len
+    const out = c.createGain()
+    out.connect(fx)
+    const drum = (at: number, freq: number, vol: number, ring: number) => {
+      const o = c.createOscillator()
+      const g = c.createGain()
+      o.frequency.setValueAtTime(freq * 2.1, at)
+      o.frequency.exponentialRampToValueAtTime(freq, at + 0.07)
+      g.gain.setValueAtTime(vol, at)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + ring)
+      o.connect(g).connect(out)
+      o.start(at)
+      o.stop(at + ring + 0.05)
+    }
+    const hiss = noiseBuffer(c, 2)
+    const rattle = (at: number, freq: number, vol: number, ring: number) => {
+      const src = c.createBufferSource()
+      const f = c.createBiquadFilter()
+      const g = c.createGain()
+      src.buffer = hiss
+      f.type = 'highpass'
+      f.frequency.value = freq
+      g.gain.setValueAtTime(vol, at)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + ring)
+      src.connect(f).connect(g).connect(out)
+      src.start(at, Math.random() * 0.3, ring + 0.05)
+    }
+    // düm, tek-tek, düm, tek: counted back from the last blow
+    const beat = 0.5
+    const beats = Math.floor((len - 0.1) / beat)
+    for (let i = 0; i < beats; i++) {
+      const left = beats - i
+      const at = end - left * beat
+      const loud = 0.3 + 0.7 * (i / beats)
+      const k = ((-left % 4) + 4) % 4
+      if (k === 0 || k === 2) {
+        drum(at, 58, 0.5 * loud, 0.55)
+        if (k === 0) rattle(at, 6000, 0.1 * loud, 0.5)
+      } else {
+        drum(at, 170, 0.24 * loud, 0.14)
+        rattle(at, 2600, 0.1 * loud, 0.09)
+        if (k === 1) {
+          drum(at + beat / 2, 170, 0.17 * loud, 0.12)
+          rattle(at + beat / 2, 2600, 0.07 * loud, 0.08)
+        }
+      }
+    }
+    drum(end, 46, 0.8, 1.7)
+    rattle(end, 4800, 0.18, 1.9)
+    // the horns: D, A, D, each a little out of tune with itself
+    const horns = c.createBiquadFilter()
+    const swell = c.createGain()
+    horns.type = 'lowpass'
+    horns.frequency.setValueAtTime(220, t0)
+    horns.frequency.exponentialRampToValueAtTime(1300, end)
+    swell.gain.setValueAtTime(0.02, t0)
+    swell.gain.exponentialRampToValueAtTime(0.34, end - 0.3)
+    swell.gain.setTargetAtTime(0, end, 0.35)
+    horns.connect(swell).connect(out)
+    for (const f of [73.42, 73.9, 110, 110.6, 146.83, 147.5]) {
+      const o = c.createOscillator()
+      const g = c.createGain()
+      o.type = 'sawtooth'
+      o.frequency.value = f
+      g.gain.value = 0.3
+      o.connect(g).connect(horns)
+      o.start(t0)
+      o.stop(end + 2.5)
+    }
+    return () => {
+      out.gain.setTargetAtTime(0, c.currentTime, 0.12)
+      setTimeout(() => out.disconnect(), 900)
+    }
   },
   setMood(m: MusicMood) {
     mood = m

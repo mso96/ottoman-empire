@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { useMemo } from 'react'
 import { MeshReflectorMaterial, RoundedBox, useGLTF } from '@react-three/drei'
+import { asset } from '../env'
 import { useCourt } from '../store'
 import { summon } from '../controller'
 import { M, lampGlass } from './materials'
@@ -98,7 +99,7 @@ function Heap({ m, x, z, radius, height, seed }: { m: Mats; x: number; z: number
 
 /** A Poly Haven chest with its lid thrown back and brimming with gold. */
 function Chest({ m, at, rot }: { m: Mats; at: [number, number, number]; rot: number }) {
-  const { scene } = useGLTF('/props/treasure_chest/treasure_chest.gltf')
+  const { scene } = useGLTF(asset('/props/treasure_chest/treasure_chest.gltf'))
   const object = useMemo(() => {
     const object = scene.clone(true)
     // the lid and its lock swing about the hinge, which is the lid node's own origin

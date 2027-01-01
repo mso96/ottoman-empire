@@ -109,7 +109,7 @@ test('the Cellat stops only who is working, sends away without deleting, and par
   assert.deepEqual(await (await post('/subjects/b', { do: 'stop' })).json(), { told: false })
   assert.equal(readFileSync(sent, 'utf8'), '[]') // at rest: nothing is said to it
   assert.deepEqual(await (await post('/subjects/a', { do: 'stop' })).json(), { told: true })
-  assert.deepEqual(JSON.parse(readFileSync(sent)).slice(2, 7), ['--id', 'orca_session_id:a', '--text', STOP, '--now'])
+  assert.deepEqual(JSON.parse(readFileSync(sent)).slice(2, 7), ['--id', 'orca_session_id:a', '--text', STOP.en, '--now'])
   assert.equal((await post('/subjects/a', { do: 'delete' })).status, 400)
   assert.equal((await post('/subjects/nobody', { do: 'stop' })).status, 404)
   await post('/subjects/b', { do: 'remove' })
@@ -121,19 +121,56 @@ test('the Cellat stops only who is working, sends away without deleting, and par
   assert.equal(await seated(), true)
 })
 
-test('the Sadrazam answers with his own mind, knows the work, and sends nothing to agents', async () => {
+test('the palace answers in the language that was asked for, and never in both', async () => {
+  set()
+  const read = async (path) => (await fetch(url + path)).text()
+  const [tr, en, unsaid] = await Promise.all([read('/agents?lang=tr'), read('/agents?lang=en'), read('/agents')])
+  assert.match(tr, /Henüz ajan yok/)
+  assert.match(tr, /Ülkenin hâli/)
+  assert.doesNotMatch(tr, /No agent|At work|State of|Nothing said|Still working|You asked/)
+  assert.match(en, /No agent yet/)
+  assert.doesNotMatch(en, /[ğışĞİŞ]/)
+  assert.equal(JSON.parse(unsaid)[3].note, 'No agent yet')
+  for (const l of [tr, en]) assert.doesNotMatch(l, /"tr":|"en":/)
+  const council = await (await post('/divan?lang=tr', {})).json()
+  assert.match(council.speeches.map((s) => s.line).join(' '), /üzerinde çalışıyorum/)
+  assert.doesNotMatch(JSON.stringify(council), /I am at work|"tr":/)
+  const refused = async (q) => (await (await post(`/fermans${q}`, { to: 'katip', text: 'x' })).json()).error
+  assert.match(await refused('?lang=tr'), /henüz bir ajan taşımıyor/)
+  assert.match(await refused(''), /carries no agent yet/)
+  // two pages open at once, each in its own language
+  const ctl = new AbortController()
+  const until = async (q) => {
+    let got = ''
+    for await (const c of (await fetch(`${url}/events${q}`, { signal: ctl.signal })).body) if ((got += Buffer.from(c)).includes('"finished":true')) return got
+  }
+  const pages = Promise.all([until('?lang=tr'), until('?lang=en')])
+  await new Promise((r) => setTimeout(r, 250))
+  set({ agents: [{ ...agent('a'), updatedAt: Date.now() + 9 }, agent('b')] })
+  const [inTurkish, inEnglish] = await pages
+  ctl.abort()
+  assert.match(inTurkish, /ws-a işi bitti/)
+  assert.match(inEnglish, /ws-a is finished/)
+  assert.doesNotMatch(inTurkish + inEnglish, /"tr":/)
+  set()
+})
+
+test('the Sadrazam answers with his own mind, knows the work, and sends nothing to agents', async (t) => {
   let asked
   const answers = ['Önce Mimar, Hünkârım.']
-  const own = orcaCourt(cli, { file: join(dir, 'court2.json'), pollMs: 150, ask: async (q, state) => ((asked = [q, state]), answers.pop() ?? Promise.reject(new Error('down'))) })
+  const own = orcaCourt(cli, { file: join(dir, 'court2.json'), pollMs: 150, ask: async (...of) => ((asked = of), answers.pop() ?? Promise.reject(new Error('down'))) })
   const s = createServer((q, r) => own(q, r, () => r.end()))
   await new Promise((r) => s.listen(0, '127.0.0.1', r))
-  const say = (text) => fetch(`http://127.0.0.1:${s.address().port}/court/agents/sadrazam/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then((r) => r.json())
+  t.after(() => (s.closeAllConnections(), s.close()))
+  const say = (text, q = '?lang=tr') => fetch(`http://127.0.0.1:${s.address().port}/court/agents/sadrazam/messages${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then((r) => r.json())
   const before = readFileSync(sent, 'utf8')
   assert.equal((await say('önce ne yapayım?')).text, 'Önce Mimar, Hünkârım.')
   assert.equal(asked[0], 'önce ne yapayım?')
   assert.match(asked[1], /Mimar Sinan: .*ws-a/)
-  assert.match((await say('peki?')).text, /agents serve you/)
+  assert.equal(asked[2], 'tr')
+  assert.match((await say('peki?')).text, /Emir vermek için/)
+  assert.match((await say('and now?', '?lang=en')).text, /agents serve you/)
+  assert.match(asked[1], /Architect Sinan: .*ws-a/)
+  assert.doesNotMatch(asked[1], /Mimar Sinan|Sadrazam|Hazine/)
   assert.equal(readFileSync(sent, 'utf8'), before)
-  s.closeAllConnections()
-  s.close()
 })

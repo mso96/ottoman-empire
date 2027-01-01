@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { wide } from '../fov'
 import { useGLTF } from '@react-three/drei'
 import { rig } from '../camera'
 import { env } from './env'
 import { useModelUrl } from '../models'
 import { useCourt } from '../store'
+import { lead } from '../entrance'
 
 const smooth = (x: number) => x * x * (3 - 2 * x)
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -25,7 +27,23 @@ export function SeatedCamera() {
       const [x, y] = look.split(',').map(Number)
       rig.pointer.set(x || 0, y || 0)
     }
+    // a finger drags the view along and leaves it there
+    let finger: { id: number; x: number; y: number } | null = null
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && (e.target as HTMLElement)?.tagName === 'CANVAS') finger = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+    const up = (e: PointerEvent) => finger?.id === e.pointerId && (finger = null)
     const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') {
+        if (finger?.id !== e.pointerId) return
+        const dx = e.clientX - finger.x
+        const dy = e.clientY - finger.y
+        if (Math.hypot(dx, dy) > 2) rig.pointerMovedAt = performance.now()
+        rig.pointer.x = THREE.MathUtils.clamp(rig.pointer.x - (dx / Math.min(window.innerWidth, 600)) * 1.3, -1, 1)
+        rig.pointer.y = THREE.MathUtils.clamp(rig.pointer.y + (dy / window.innerHeight) * 1.6, -1, 1)
+        finger = { id: e.pointerId, x: e.clientX, y: e.clientY }
+        return
+      }
       const x = (e.clientX / window.innerWidth) * 2 - 1
       const y = -((e.clientY / window.innerHeight) * 2 - 1)
       if (Math.abs(x - lastPointer.current.x) + Math.abs(y - lastPointer.current.y) > 0.04) rig.pointerMovedAt = performance.now()
@@ -36,9 +54,15 @@ export function SeatedCamera() {
       if ((e.target as HTMLElement)?.tagName !== 'CANVAS') return
       rig.zoom = THREE.MathUtils.clamp(rig.zoom + e.deltaY * 0.0008, 0.55, 1.1)
     }
+    window.addEventListener('pointerdown', down)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     window.addEventListener('pointermove', move)
     window.addEventListener('wheel', wheel, { passive: true })
     return () => {
+      window.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('wheel', wheel)
     }
@@ -47,6 +71,7 @@ export function SeatedCamera() {
   const walking = useCourt((s) => s.walking)
   useFrame((_, rawDt) => {
     if (walking) return
+    if (useCourt.getState().opening) return lead(camera)
     const dt = Math.min(rawDt, 0.1)
     const shot = rig.shot
     if (shot) {
@@ -55,7 +80,7 @@ export function SeatedCamera() {
       camera.position.lerpVectors(shot.from, shot.to, k)
       tmp.lerpVectors(shot.lookFrom, shot.lookTo, k)
       camera.lookAt(tmp)
-      if (shot.fov) camera.fov = THREE.MathUtils.lerp(camera.fov, shot.fov, 1 - Math.exp(-4 * dt))
+      if (shot.fov) camera.fov = THREE.MathUtils.lerp(camera.fov, wide(shot.fov, camera.aspect), 1 - Math.exp(-4 * dt))
       camera.updateProjectionMatrix()
       env.focus.copy(tmp)
       return
@@ -79,7 +104,8 @@ export function SeatedCamera() {
       yaw = -Math.sign(px) * smooth(THREE.MathUtils.clamp((Math.abs(px) - 0.18) / 0.82, 0, 1)) * rig.yawLimit
       const up = smooth(THREE.MathUtils.clamp((Math.abs(py) - 0.2) / 0.8, 0, 1))
       pitch = py > 0 ? up * rig.pitchUp : -up * rig.pitchDown
-      pitch += 0.08
+      // an upright phone sees plenty of ceiling already
+      pitch += camera.aspect < 0.8 ? -0.1 : 0.08
     }
     yaw = THREE.MathUtils.clamp(yaw, -rig.yawLimit, rig.yawLimit)
     pitch = THREE.MathUtils.clamp(pitch, -rig.pitchDown, rig.pitchUp)
@@ -92,7 +118,7 @@ export function SeatedCamera() {
     const { yaw: Y, pitch: P } = look.current
     tmp.set(Math.sin(Y) * Math.cos(P), Math.sin(P) + by, Math.cos(Y) * Math.cos(P)).add(camera.position)
     camera.lookAt(tmp)
-    const fov = 58 * rig.zoom
+    const fov = wide(58 * rig.zoom, camera.aspect)
     camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt))
     camera.updateProjectionMatrix()
     // depth of field: keep whoever we look at sharp

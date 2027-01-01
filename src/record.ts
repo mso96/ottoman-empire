@@ -1,5 +1,7 @@
 import { useCourt, type Clip } from './store'
 import { AGENT_BY_ID } from './data/agents'
+import { ADDRESS } from './env'
+import { lang, letters, t } from './lang'
 import { sound } from './audio/ambience'
 
 // Vertical clips (1080x1920) for X / TikTok / Reels: the 3D view is cropped to 9:16,
@@ -23,17 +25,17 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   const lines: string[] = []
   let line = ''
   for (const w of words) {
-    const t = line ? `${line} ${w}` : w
-    if (ctx.measureText(t).width > maxW && line) {
+    const next = line ? `${line} ${w}` : w
+    if (ctx.measureText(next).width > maxW && line) {
       lines.push(line)
       line = w
-    } else line = t
+    } else line = next
   }
   if (line) lines.push(line)
   return lines.slice(0, 4)
 }
 
-function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: Clip['kind'], t: number) {
+function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: Clip['kind'], played: number) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, W, H)
   // centre crop to 9:16, slightly zoomed so the edges stay clean
@@ -55,17 +57,21 @@ function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: 
   ctx.textAlign = 'center'
   ctx.fillStyle = '#e3bf6a'
   ctx.font = '600 34px Manrope, sans-serif'
-  ctx.fillText(kind === 'cellat' ? 'THE CELLAT' : 'DIVAN-I HÜMAYUN', W / 2, 120)
+  ctx.fillText(kind === 'cellat' ? t('CELLAT', 'THE EXECUTIONER') : t('DİVAN-I HÜMAYUN', 'THE IMPERIAL COUNCIL'), W / 2, 120)
   ctx.fillStyle = 'rgba(243,232,210,.75)'
   ctx.font = 'italic 30px "Cormorant Garamond", serif'
-  ctx.fillText(kind === 'cellat' ? 'an idea meets its end' : "today's council in 30 seconds", W / 2, 166)
+  ctx.fillText(kind === 'cellat' ? t('bir fikrin sonu', 'an idea meets its end') : t('30 saniyede bugünün divanı', "today's council in 30 seconds"), W / 2, 166)
+  // up here no app lays its buttons over it
+  ctx.fillStyle = 'rgba(243,232,210,.9)'
+  ctx.font = '600 30px Manrope, sans-serif'
+  ctx.fillText(ADDRESS, W / 2, 216)
   // subtitle
   const cap = useCourt.getState().caption
   if (cap) {
-    const who = cap.agentId === 'sultan' ? 'The Sultan' : (AGENT_BY_ID[cap.agentId]?.title ?? '')
+    const who = cap.agentId === 'sultan' ? t('Sultan', 'The Sultan') : (AGENT_BY_ID[cap.agentId]?.title ?? '')
     ctx.fillStyle = '#e3bf6a'
     ctx.font = '700 32px Manrope, sans-serif'
-    ctx.fillText(who.toUpperCase(), W / 2, H - 400)
+    ctx.fillText(who.toLocaleUpperCase(lang()), W / 2, H - 400)
     ctx.fillStyle = '#fbf3e2'
     ctx.font = '600 58px "Cormorant Garamond", serif'
     const lines = wrap(ctx, cap.text, W - 140)
@@ -74,10 +80,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: 
   // watermark
   ctx.fillStyle = 'rgba(243,232,210,.55)'
   ctx.font = '600 26px Manrope, sans-serif'
-  ctx.fillText('ottoman', W / 2, H - 52)
+  ctx.fillText('Ottoman Empire', W / 2, H - 52)
   // recording progress line
   ctx.fillStyle = '#e3bf6a'
-  ctx.fillRect(0, H - 6, W * t, 6)
+  ctx.fillRect(0, H - 6, W * played, 6)
 }
 
 /** Record `ms` of the palace as a vertical clip. Resolves with the clip, or null if this browser can't. */
@@ -89,6 +95,7 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
   out.width = W
   out.height = H
   const ctx = out.getContext('2d')!
+  void letters()
   const video = out.captureStream(30)
   const tracks = [...video.getVideoTracks()]
   if (!S().muted) {
@@ -132,13 +139,16 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
   return clip
 }
 
+/** the words that go with it; from the web page also where it is */
+const signed = (text: string) => (ADDRESS ? `${text} https://${ADDRESS}` : text)
+
 /** Share a file with the phone's share sheet, or download it. */
 export async function shareOrDownload(url: string, name: string, mime: string, text: string) {
   try {
     const blob = await (await fetch(url)).blob()
     const file = new File([blob], name, { type: mime })
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], text })
+      await navigator.share({ files: [file], text: signed(text) })
       return 'shared'
     }
   } catch (e) {
@@ -152,5 +162,5 @@ export async function shareOrDownload(url: string, name: string, mime: string, t
 }
 
 export function tweet(text: string) {
-  window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
+  window.open(`https://x.com/intent/post?text=${encodeURIComponent(signed(text))}`, '_blank', 'noopener')
 }

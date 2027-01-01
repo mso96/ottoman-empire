@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { asset } from '../env'
 import { bloom, canvas, petal, rng, scroll } from './art'
 
 // Chased gold over an enamel ground, the way the Topkapı thrones are worked: one drawing gives the
@@ -103,7 +104,7 @@ export function chased(ground: string, seed = 3, perMetre = 1.6) {
 /** Woven velvet from the Met's Ottoman pieces, with real gold thread (UVs in metres). */
 export function brocade(name: 'throne_crimson' | 'throne_blue', w: number, h: number) {
   const tex = (file: string, colour = false) => {
-    const t = loader.load(`/art/${file}`)
+    const t = loader.load(asset(`/art/${file}`))
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(1 / w, 1 / h)
     t.anisotropy = 8

@@ -19,7 +19,7 @@ export function NewsFeed() {
             void summon(n.agentId)
           }}
         >
-          <b>{n.kind === 'mention' ? 'On X' : AGENT_BY_ID[n.agentId]?.title}</b>
+          <b>{AGENT_BY_ID[n.agentId]?.title}</b>
           <span>{n.title}</span>
         </button>
       ))}

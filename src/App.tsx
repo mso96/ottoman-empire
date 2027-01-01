@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Scene } from './scene/Scene'
 import { boot, closeDivan, holdDivan, openFerman } from './controller'
+import { useLang } from './lang'
 import { useCourt } from './store'
 import { sound } from './audio/ambience'
 import { NameTags } from './ui/NameTags'
@@ -17,16 +18,23 @@ import { ShareCard } from './ui/ShareCard'
 import { ClipReady } from './ui/ClipReady'
 import { DivanSummary } from './ui/DivanSummary'
 import { Setup } from './ui/Setup'
+import { Own } from './ui/Own'
+import { Quest } from './ui/Quest'
 import { Help } from './ui/Help'
-import { Loader } from './ui/Loader'
+import { Lock } from './ui/Lock'
+import { Title } from './ui/Title'
 import { ModelBadge } from './ui/ModelBadge'
 import { WalkBar } from './ui/WalkBar'
 
 export function App() {
+  const { lang, chosen } = useLang()
+  const outside = useCourt((s) => s.opening === 'title')
   useEffect(() => {
     void boot()
     // browsers only allow sound after a click: resume on the first one if the Sultan wants sound
     const first = () => {
+      // the start screen asks: with sound, or quietly
+      if (useCourt.getState().opening) return
       if (!useCourt.getState().muted) sound.setMuted(false)
       window.removeEventListener('pointerdown', first)
       window.removeEventListener('keydown', first)
@@ -37,7 +45,7 @@ export function App() {
       const t = e.target as HTMLElement
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || e.metaKey || e.ctrlKey) return
       const s = useCourt.getState()
-      if (s.fermanOpen || s.showHelp || s.showSetup) return
+      if (s.opening || s.fermanOpen || s.showHelp || s.showSetup || s.showOwn || s.knock) return
       if (e.key === 'f') openFerman()
       if (e.key === 'v') s.divan.phase === 'idle' ? void holdDivan() : closeDivan()
     }
@@ -53,6 +61,18 @@ export function App() {
       <div className="stage">
         <Scene />
       </div>
+      {/* written anew in the other language */}
+      {chosen && !outside && <Written key={lang} />}
+      <Title />
+      {chosen && <Cards key={`${lang} cards`} />}
+      <ModelBadge />
+    </>
+  )
+}
+
+function Written() {
+  return (
+    <>
       <NameTags />
       <Captions />
       <WalkBar />
@@ -67,10 +87,19 @@ export function App() {
       <DivanSummary />
       <FermanModal />
       <ShareCard />
+      <Quest />
+      <Own />
+      <Lock />
+    </>
+  )
+}
+
+/** may open over the start screen too */
+function Cards() {
+  return (
+    <>
       <Help />
       <Setup />
-      <Loader />
-      <ModelBadge />
     </>
   )
 }

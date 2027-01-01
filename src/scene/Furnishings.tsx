@@ -150,8 +150,10 @@ function Selsebil() {
     }
     state.geo.attributes.position.needsUpdate = true
   })
+  // it is made to be seen from the throne; the start screen sees it from the side
+  const sits = useCourt((s) => !s.opening)
   return (
-    <group position={[fx, 0, fz]}>
+    <group position={[fx, 0, fz]} visible={sits}>
       <mesh geometry={g.panel} material={M.marble()} position={[0.1, 2.3, 0]} castShadow receiveShadow />
       <mesh geometry={g.frame} material={M.gold()} position={[0.12, 4.65, 0]} />
       {bowls.map(([y, z], i) => (

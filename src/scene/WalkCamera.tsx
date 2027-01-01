@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { wide } from '../fov'
 import { useCourt } from '../store'
 import { moveEscort } from '../escort'
 import { DOORS, floorHeight, player, goThroughDoor, walkable } from '../walk'
@@ -15,14 +16,14 @@ export function WalkCamera() {
   const dir = useMemo(() => new THREE.Vector3(), [])
 
   useEffect(() => {
-    let drag: { x: number; y: number } | null = null
-    const down = (e: PointerEvent) => (drag = { x: e.clientX, y: e.clientY })
-    const up = () => (drag = null)
+    let drag: { id: number; x: number; y: number } | null = null
+    const down = (e: PointerEvent) => (drag ??= { id: e.pointerId, x: e.clientX, y: e.clientY })
+    const up = (e: PointerEvent) => drag?.id === e.pointerId && (drag = null)
     const move = (e: PointerEvent) => {
-      if (!drag) return
+      if (drag?.id !== e.pointerId) return
       player.yaw += (e.clientX - drag.x) * 0.004
       player.pitch = THREE.MathUtils.clamp(player.pitch + (e.clientY - drag.y) * 0.003, -0.8, 1.2)
-      drag = { x: e.clientX, y: e.clientY }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
     }
     const keydown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName
@@ -32,18 +33,25 @@ export function WalkCamera() {
         player.keys.add(k)
         e.preventDefault()
       }
-      if (k === 'e') goThroughDoor()
+      if (k === 'e') {
+        // not to be written into the guard's question
+        e.preventDefault()
+        goThroughDoor()
+      }
     }
     const keyup = (e: KeyboardEvent) => player.keys.delete(e.key.toLowerCase())
     const blur = () => player.keys.clear()
     dom.addEventListener('pointerdown', down)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     window.addEventListener('pointermove', move)
     window.addEventListener('keydown', keydown)
     window.addEventListener('keyup', keyup)
     window.addEventListener('blur', blur)
     return () => {
       player.keys.clear()
+      player.stick = { x: 0, y: 0 }
+      window.removeEventListener('pointercancel', up)
       dom.removeEventListener('pointerdown', down)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointermove', move)
@@ -57,11 +65,11 @@ export function WalkCamera() {
     const dt = Math.min(rawDt, 0.1)
     const s = useCourt.getState()
     const has = (a: string, b: string) => (player.keys.has(a) || player.keys.has(b) ? 1 : 0)
-    const forward = has('w', 'arrowup') - has('s', 'arrowdown')
-    const strafe = has('d', 'arrowright') - has('a', 'arrowleft')
+    const forward = has('w', 'arrowup') - has('s', 'arrowdown') + player.stick.y
+    const strafe = has('d', 'arrowright') - has('a', 'arrowleft') + player.stick.x
     let moving = false
     if (forward || strafe) {
-      const speed = (player.keys.has('shift') ? 6 : 3) * dt * (1 / Math.hypot(forward, strafe))
+      const speed = (player.keys.has('shift') ? 6 : 3) * dt * Math.min(1, 1 / Math.hypot(forward, strafe))
       const dx = (Math.sin(player.yaw) * forward - Math.cos(player.yaw) * strafe) * speed
       const dz = (Math.cos(player.yaw) * forward + Math.sin(player.yaw) * strafe) * speed
       // slide along whatever is in the way
@@ -75,7 +83,7 @@ export function WalkCamera() {
     camera.position.set(player.x, THREE.MathUtils.lerp(camera.position.y, y, 1 - Math.exp(-12 * dt)), player.z)
     dir.set(Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch))
     camera.lookAt(dir.add(camera.position))
-    camera.fov += (62 - camera.fov) * (1 - Math.exp(-5 * dt))
+    camera.fov += (wide(62, camera.aspect) - camera.fov) * (1 - Math.exp(-5 * dt))
     camera.updateProjectionMatrix()
     const near = DOORS.find((d) => d.area === s.area && Math.hypot(d.x - player.x, d.z - player.z) < 2.4)?.to ?? null
     if (near !== s.door) s.set({ door: near })
