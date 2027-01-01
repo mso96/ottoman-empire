@@ -5,6 +5,12 @@ First-person throne room. The courtiers are your real agents, from Claude Code o
 
 ![The throne room, with a made-up court](docs/throne-room.jpg)
 
+**Kellesini alın!** A bad idea, or a job you no longer want, goes to the Cellat:
+
+![The Cellat beheads a bad idea](docs/cellat.webp)
+
+On his wall hangs a paper for every open job. Click one, and its head rolls. Your chats and files are never deleted.
+
 ## Play
 
 You need [Node](https://nodejs.org) 20 or later and [Claude Code](https://code.claude.com/docs/en/setup) 2.1.257 or later. Then:
