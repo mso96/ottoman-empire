@@ -31,8 +31,8 @@ export function Help() {
           <h1>{t('Sultan sizsiniz', 'You are the Sultan')}</h1>
           <p>
             {t(
-              'Yapay zekâ ajanlarınız sizin sarayınız. Sorularıyla tahtın önüne gelir, fermanlarınızı yerine getirirler; kötü fikirler için de Cellat var.',
-              'Your AI agents are your court. They come before the throne with questions, carry out your decrees, and when an idea is bad, there is the Executioner.',
+              'GitHub sayfanız sizin mülkünüz. Sadrazam projelerinizin dökümünü verir, Defterdar her commit’i bir altın sayar, unutulan projeler de Cellat’ın önüne dizilir.',
+              'Your GitHub page is your realm. The Grand Vizier reports on your projects, the Treasurer counts a piece of gold for every commit, and the forgotten ones line up for the Executioner.',
             )}
           </p>
           <ul className="keys">
@@ -42,7 +42,7 @@ export function Help() {
                 : t(<>Etrafa bakmak için <b>fareyi oynatın</b>, birini çağırmak için ona <b>tıklayın</b>.</>, <><b>Move the mouse</b> to look around, <b>click</b> someone to call them.</>)}
             </li>
             <li>{t(`${touch ? 'Solda' : 'Köşede'} sizi dört iş bekliyor. Beş dakika kadar sürer.`, `Four deeds wait for you ${touch ? 'on the left' : 'in the corner'}. It takes about five minutes.`)}</li>
-            <li>{t('Bu saray uydurma. Yazdığınız hiçbir şey bu sayfadan çıkmaz.', 'This court is made up. Nothing you write leaves this page.')}</li>
+            <li>{t('Yalnız herkese açık sayfa okunur, GitHub’da hiçbir şey değişmez. Adınızdan başka hiçbir şey bu sayfadan çıkmaz.', 'Only the public page is read, and nothing changes on GitHub. Apart from the name, nothing you write leaves this page.')}</li>
           </ul>
           {foot}
         </div>

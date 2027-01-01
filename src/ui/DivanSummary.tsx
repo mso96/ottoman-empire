@@ -30,7 +30,7 @@ export function DivanSummary() {
                 <li key={sp.agentId}>
                   <Crest id={sp.agentId} size={26} />
                   <span>
-                    <b>{AGENT_BY_ID[sp.agentId]?.title}:</b> {sp.line}
+                    <b>{AGENT_BY_ID[sp.agentId]?.title}:</b> {sp.fact ?? sp.line}
                   </span>
                 </li>
               ))}

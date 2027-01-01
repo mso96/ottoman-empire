@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { asset } from '../env'
 import { useCourt } from '../store'
-import { CHESTS, CHEST_HOLDS, chestsOpen } from '../data/hall'
+import { CHESTS, chestsFull, chestsOpen } from '../data/hall'
 import { motion } from '../motion'
 import { Instanced } from './Instanced'
 
@@ -35,7 +35,7 @@ function bed() {
 function Chest({ index, coins }: { index: number; coins: THREE.Matrix4[] }) {
   const [x, z, turn] = CHESTS[index]
   const { scene } = useGLTF(FILE)
-  const fill = useCourt((s) => Math.min(1, Math.max(0, s.gold - index * CHEST_HOLDS) / CHEST_HOLDS))
+  const fill = useCourt((s) => Math.min(1, Math.max(0, chestsFull(s) - index)))
   const heap = useRef<THREE.Group>(null!)
   const level = useRef(fill)
   const object = useMemo(() => {
@@ -81,7 +81,7 @@ function Pour() {
   useEffect(() => {
     if (!pour) return
     const s = useCourt.getState()
-    const [x, z, turn] = CHESTS[chestsOpen(s.gold) - 1]
+    const [x, z, turn] = CHESTS[chestsOpen(s) - 1]
     const m = motion('defterdar').pos
     const near = Math.hypot(m.x - x, m.z - z) < 3.2
     const count = Math.min(FLYING, pour.n)
@@ -124,7 +124,7 @@ function Pour() {
 }
 
 export function GoldChests() {
-  const open = useCourt((s) => chestsOpen(s.gold))
+  const open = useCourt(chestsOpen)
   const coins = useMemo(bed, [])
   return (
     <>

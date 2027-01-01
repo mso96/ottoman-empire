@@ -1,6 +1,6 @@
 import { DEMO, SOURCE } from './env'
-import { lang, listed, t, useLang } from './lang'
-import { DEMO_SAY, SAY } from './phrases'
+import { lang, listed, locale, t, useLang } from './lang'
+import { DEMO_SAY, REALM_SAY, SAY, empire } from './phrases'
 import { court } from './bridge'
 import { useCourt } from './store'
 import { AGENT_BY_ID } from './data/agents'
@@ -11,7 +11,8 @@ import { canHear, closeEar, ear, record, transcribe } from './ears'
 import { alreadySaid, asksState, concerned, isQuestion, sentenceOf, understand, type Heard, verdict, withoutNo } from './orders'
 import { busy, execute, setMuted, disperse, dismiss, holdDivan, reassemble, say, sealFerman, sendChat, sultanSaid, summon } from './controller'
 import { goldLine, noPayFor, settleGold, since, watchChest } from './gold'
-import type { Petition, Subject } from './types'
+import { survey } from './realm'
+import type { Petition, Subject, Word } from './types'
 
 // Ruling by voice. An order is always read back and only goes to a real agent after a clear yes.
 // Petitions (arz) are questions agents stopped on: one at a time they come before the throne and wait.
@@ -309,7 +310,7 @@ export async function condemn(act: 'stop' | 'remove', on: Subject[]) {
   if (!who.length) return void summon('cellat', SAY.rests(named(on)))
   const shown = { act, on: who }
   S().set({ sentence: shown })
-  const heardOut = await summon('cellat', SAY[act](named(who)))
+  const heardOut = await summon('cellat', S().realm ? { text: REALM_SAY.ask(), fact: named(who) } : SAY[act](named(who)))
   if (heardOut && S().sentence === shown) await listenBack(mine)
 }
 
@@ -358,8 +359,11 @@ export async function carryOut() {
     if (done.length) S().pushNews({ agentId: 'cellat', title: t('Durduracak iş kalmamış', 'Nothing left to stop'), body: t(`${named(done)} çoktan bitirmiş.`, `${named(done)} had already finished.`), kind: 'notice' })
     return dismiss()
   }
-  await execute(`${named(done)} (${s.act === 'stop' ? t('işi durduruldu', 'work stopped') : t('saraydan gönderildi', 'sent away')})`)
+  const { realm } = S()
+  await execute(realm ? named(done) : `${named(done)} (${s.act === 'stop' ? t('işi durduruldu', 'work stopped') : t('saraydan gönderildi', 'sent away')})`)
   await refreshCourt()
+  // the warrant, to show around; whoever may see the chamber has the clip instead
+  if (realm && !S().clip) S().set({ sealed: { id: done[0].sessionId, to: 'cellat', text: t(`${named(done)}: ${done[0].since}. Kellesi alına!`, `${named(done)}: ${done[0].since}. Off with its head!`), sealedAt: new Date().toISOString(), death: true } })
   // Orca can only tell a running agent to stop: look whether it really did
   let still = told
   for (let i = 0; i < 15 && still.length; i++) {
@@ -393,7 +397,7 @@ useLang.subscribe((now, before) => {
 })
 
 /** Seats may have changed hands. */
-async function refreshCourt() {
+export async function refreshCourt() {
   await loadSubjects()
   await court.listAgents().then((l) => S().setAgents(l)).catch(() => {})
   await court.listPetitions().then((l) => S().set({ petitions: l })).catch(() => {})
@@ -406,6 +410,15 @@ const held = new Set<string>()
 /** agents working on an order given here: they come and tell when it is done */
 const awaited = new Set<string>()
 const reports: string[] = []
+
+/** Another court: nothing of the last one is open any more, and the Sultan is welcomed again. */
+export function startOver() {
+  dropMatter()
+  held.clear()
+  awaited.clear()
+  reports.length = 0
+  welcomed = false
+}
 
 export async function loadPetitions() {
   S().set({ petitions: await court.listPetitions().catch(() => []) })
@@ -456,6 +469,14 @@ export async function showGold() {
 }
 
 let welcomed = false
+/** On the web page: the same words for everyone, and whose empire it is written under them. */
+function visitors(): Word {
+  const { realm } = S()
+  if (!realm) return { text: DEMO_SAY.welcome() }
+  const n = (x: number) => x.toLocaleString(locale())
+  const { works, stars } = survey(realm)
+  return { text: DEMO_SAY.welcome(), fact: `${empire(realm.login)} · ${t(`${n(works.length)} proje · ${n(stars)} yıldız`, `${n(works.length)} ${works.length === 1 ? 'project' : 'projects'} · ${n(stars)} ${stars === 1 ? 'star' : 'stars'}`)}` }
+}
 /** On entering: what was finished meanwhile, what is under way and what waits for a word. */
 function welcome(): string | null {
   const a = Object.values(S().agents).filter((x) => x.id !== 'sadrazam')
@@ -485,7 +506,7 @@ function tick() {
   if (!welcomed) {
     welcomed = true
     // who has already begun on the web page needs no welcome
-    const line = !DEMO ? welcome() : S().deeds.length ? '' : DEMO_SAY.welcome()
+    const line = !DEMO ? welcome() : S().deeds.length ? '' : visitors()
     if (line)
       return void summon('sadrazam', line).then(async (heardOut) => {
         await sleep(700)
@@ -515,7 +536,7 @@ async function present(p: Petition) {
   // the Sadrazam speaks for an agent without a courtier
   const own = p.agentId !== 'sadrazam'
   // answered while they were still on the way: then there is nothing left to ask
-  const heardOut = await summon(p.agentId, SAY.petition(p.text, own ? undefined : p.from), () => S().petition === p)
+  const heardOut = await summon(p.agentId, p.word ?? SAY.petition(p.text, own ? undefined : p.from), () => S().petition === p)
   if (heardOut && S().petition === p) await listenBack(mine)
 }
 

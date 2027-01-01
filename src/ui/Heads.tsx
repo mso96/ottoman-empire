@@ -10,6 +10,7 @@ const words = () => ({ working: t('Çalışıyor', 'Working'), waiting: t('Sizi 
 export function Heads() {
   const list = useCourt((s) => s.subjects)
   const unlocked = useCourt((s) => s.unlocked)
+  const realm = useCourt((s) => !!s.realm)
   useEffect(() => {
     void loadSubjects()
     const t = setInterval(() => void loadSubjects(), 6000)
@@ -24,7 +25,7 @@ export function Heads() {
           {t('Duvarına git', 'Go to his wall')}
         </button>
       )}
-      {!list.length && <p className="muted">{t('Açık ajan yok.', 'No agents are open.')}</p>}
+      {!list.length && <p className="muted">{realm ? t('Proje yok.', 'There are no projects.') : t('Açık ajan yok.', 'No agents are open.')}</p>}
       <ul>
         {here.map((a) => (
           <li key={a.sessionId}>
@@ -32,7 +33,7 @@ export function Heads() {
               <b>{a.name}</b>
               <small>
                 <i className={`dot dot--${a.status}`} />
-                {words()[a.status]}
+                {a.since ?? words()[a.status]}
                 {a.seat && ` · ${nameOf(a.seat)}`}
               </small>
               {a.title !== a.workspace && <small className="heads__title">{a.title}</small>}

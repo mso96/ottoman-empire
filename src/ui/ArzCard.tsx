@@ -66,9 +66,19 @@ function PetitionPaper({ p }: { p: Petition }) {
           {t('Gönder', 'Send')}
         </button>
       </form>
-      <button className="arz__later" onClick={later}>
-        {t('Sonra', 'Later')}
-      </button>
+      <footer>
+        <button className="arz__later" onClick={later}>
+          {t('Sonra', 'Later')}
+        </button>
+        {p.url && (
+          <>
+            <a className="arz__later" href={p.url} target="_blank" rel="noreferrer">
+              {t('GitHub’da gör', 'See it on GitHub')}
+            </a>
+            <small>{t('Cevabınız GitHub’a yazılmaz.', 'Your answer is not written to GitHub.')}</small>
+          </>
+        )}
+      </footer>
     </aside>
   )
 }
@@ -111,6 +121,7 @@ function OrderPaper() {
 
 function SentencePaper() {
   const { act, on } = useCourt((s) => s.sentence)!
+  const realm = useCourt((s) => !!s.realm)
   return (
     <aside className="arz" aria-label={t('Cellat sözünüzü bekliyor', 'The Executioner asks for your word')}>
       <header>
@@ -123,13 +134,15 @@ function SentencePaper() {
       {on.map((a) => (
         <p key={a.sessionId} className="arz__head">
           <b>{a.name}</b>
-          {a.title !== a.workspace && <small>{a.title}</small>}
+          {(a.since || a.title !== a.workspace) && <small>{a.since ?? a.title}</small>}
         </p>
       ))}
       <p className="arz__fine">
-        {act === 'stop'
-          ? t('Şu an yaptığı işi bırakması söylenir. Dosyaları ve sohbeti kalır.', 'It is told to drop what it is doing now. Its files and its chat stay.')
-          : t('Saraydan gider. Çalışıyorsa durması söylenir. Dosyaları ve sohbeti kalır, isterseniz affedersiniz.', 'It leaves the palace. If it is working, it is told to stop. Its files and its chat are kept, and you can pardon it.')}
+        {realm
+          ? t('Yalnız bu saraydan gider, isterseniz affedersiniz. GitHub’da hiçbir şey değişmez.', 'It only leaves this palace, and you can pardon it. Nothing changes on GitHub.')
+          : act === 'stop'
+            ? t('Şu an yaptığı işi bırakması söylenir. Dosyaları ve sohbeti kalır.', 'It is told to drop what it is doing now. Its files and its chat stay.')
+            : t('Saraydan gider. Çalışıyorsa durması söylenir. Dosyaları ve sohbeti kalır, isterseniz affedersiniz.', 'It leaves the palace. If it is working, it is told to stop. Its files and its chat are kept, and you can pardon it.')}
       </p>
       <div className="arz__row">
         <button className="gbtn gbtn--wax" onClick={() => void carryOut()}>

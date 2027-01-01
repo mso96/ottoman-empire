@@ -84,7 +84,7 @@ export function open(area: Area, x: number, z: number) {
   if (Math.abs(x) > HALL.halfWidth - 1.6 && z > 2.6 && z < 4.2) return false // arch piers
   if (Math.abs(x) > HALL.halfWidth - 1.6 && z > 21.6 && z < 23.2) return false
   if ((Math.abs(x) < 1.45 && z < -0.6 && z > -2.6 || Math.abs(x) < 0.65 && z < 0 && z > -0.7)) return false // the throne
-  if (CHESTS.slice(0, chestsOpen(useCourt.getState().gold)).some(([cx, cz]) => hit([cx, cz, 0.5]))) return false
+  if (CHESTS.slice(0, chestsOpen(useCourt.getState())).some(([cx, cz]) => hit([cx, cz, 0.5]))) return false
   return !HALL_POSTS.some(hit)
 }
 

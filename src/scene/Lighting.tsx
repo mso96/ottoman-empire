@@ -5,6 +5,7 @@ import { Environment } from '@react-three/drei'
 import { HALL } from '../data/hall'
 import { useCourt } from '../store'
 import { dayOfYear, lightFor, sunAt } from './sun'
+import { FILES } from '../env'
 import { env } from './env'
 import { M, lampGlass } from './materials'
 import { sound } from '../audio/ambience'
@@ -133,7 +134,7 @@ export function Lighting() {
       />
       {!indoors && <GodRays />}
       <Suspense fallback={null}>
-        <Environment files="/hdri/ballroom_2k.hdr" background={false} />
+        <Environment files={`${FILES}/hdri/ballroom_2k.hdr`} background={false} />
       </Suspense>
     </>
   )

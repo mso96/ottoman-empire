@@ -1,4 +1,4 @@
-import { DEMO, VOICE_API } from './env'
+import { DEMO, FILES, VOICE_API } from './env'
 import { lineId } from './demoLines'
 import { lang, useLang } from './lang'
 import recorded from './demoVoices.json'
@@ -146,7 +146,7 @@ function fetchLine(id: string, text: string): Promise<Line | null> {
 }
 
 async function load(id: string, text: string): Promise<Line> {
-  const r = DEMO ? await fetch(`/voices/${lineId(id, text)}.json`) : await fetch(API!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who: id, text }) })
+  const r = DEMO ? await fetch(`${FILES}/voices/${lineId(id, text)}.json`) : await fetch(API!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ who: id, text }) })
   if (!r.ok) throw new Error(`voice ${r.status}`)
   const j = (await r.json()) as { audio: string; chars: string[]; starts: number[]; ends: number[] }
   const buffer = await sound.decode(Uint8Array.from(atob(j.audio), (c) => c.charCodeAt(0)).buffer)

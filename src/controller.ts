@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { DEMO } from './env'
 import { locale, t } from './lang'
-import { DEMO_SAY, SAY } from './phrases'
-import { court } from './bridge'
+import { DEMO_SAY, REALM_SAY, SAY } from './phrases'
+import { court, seat } from './bridge'
 import { useCourt } from './store'
 import { AGENTS, AGENT_BY_ID } from './data/agents'
 import { AUDIENCE, EYE, HALL } from './data/hall'
@@ -12,11 +12,12 @@ import { endShot, lookAt, playShot } from './camera'
 import { hush, prepare, setVoiceEnabled, speak } from './voice'
 import { sound } from './audio/ambience'
 import { recordClip } from './record'
-import type { CourtEvent, Idea, Mood } from './types'
+import { readName, visit, type Realm } from './realm'
+import type { CourtEvent, Idea, Mood, Word } from './types'
 import { mentionTitle, uid } from './bridge/mockData'
-import { addJobs, noteWork, openLedger } from './gold'
+import { addJobs, noteWork, openLedger, recount } from './gold'
 import { player, sit, walkFromUrl } from './walk'
-import { addPetition, agentMoved, petitionGone, dropMatter, loadPetitions, workDone } from './command'
+import { addPetition, agentMoved, petitionGone, dropMatter, loadPetitions, refreshCourt, startOver, workDone } from './command'
 
 // Orchestration: turns the Sultan's clicks and the court's events into walking, bowing,
 // speaking, camera moves and sounds. React only renders what the store says.
@@ -42,10 +43,12 @@ export function headOf(id: string) {
 
 export const busy = () => S().divan.phase === 'gathering' || S().divan.phase === 'speaking' || !!S().execution
 
-let booted = false
-export async function boot() {
-  if (booted) return
-  booted = true
+let begun: Promise<void> | null = null
+export const boot = () => (begun ??= begin())
+async function begin() {
+  // loaded again on the throne of a GitHub page: its court is fetched before anyone is seen; if it cannot be, back to the gate
+  const login = DEMO && !S().opening && readName(location.pathname.slice(1))
+  if (login) await visit(login).then(name, () => S().set({ opening: 'title' }))
   S().set({ bridgeName: court.name })
   setVoiceEnabled(S().voice && !S().muted)
   sound.setMood(S().mood)
@@ -54,13 +57,40 @@ export async function boot() {
   S().setAgents(list)
   AGENTS.forEach((a) => motion(a.id))
   walkFromUrl()
-  court.subscribe(onEvent)
+  leave = court.subscribe(onEvent)
   scheduleIdea(IDEA_FIRST_MS)
   scheduleLife()
   void loadPetitions()
   // ?demo=summon:mimar | divan | cellat | ferman:mimar | disperse — plays a scene, for screenshots and demos
   const demo = new URLSearchParams(location.search).get('demo')
   if (demo) setTimeout(() => runDemo(demo), 1500)
+}
+
+let leave = () => {}
+/** The palace takes a name: the court is theirs from now on, and so is the address. */
+function name(realm: Realm | null) {
+  seat(realm)
+  S().set({ realm })
+  history.replaceState(null, '', `/${realm?.login ?? ''}${location.search}`)
+}
+
+/** On the web page: the projects of a GitHub page fill the palace; without a name it is the made-up court. Throws why not (realm.ts). */
+export async function crown(text: string) {
+  const login = readName(text)
+  if (!login && text.trim()) throw new Error('none')
+  const realm = login ? await visit(login) : null
+  if (!realm && !S().realm) return history.replaceState(null, '', `/${location.search}`)
+  await boot()
+  leave()
+  name(realm)
+  if (S().divan.phase !== 'idle') closeDivan()
+  if (S().audienceId) dismiss(false)
+  startOver()
+  S().set({ deeds: [], feed: [], news: [], idea: null, sealed: null, clip: null })
+  recount()
+  await refreshCourt()
+  leave = court.subscribe(onEvent)
+  scheduleIdea(IDEA_FIRST_MS)
 }
 
 function runDemo(demo: string) {
@@ -76,11 +106,14 @@ function runDemo(demo: string) {
 
 let lineToken = 0
 /** An agent speaks: subtitle on screen, browser voice if allowed, mouth moving. */
-export async function say(id: string, text: string, opts: { look?: boolean } = {}) {
+export async function say(id: string, line: string | Word, opts: { look?: boolean } = {}) {
   const token = ++lineToken
-  S().set({ caption: { agentId: id, text } })
+  const { text, fact } = typeof line === 'string' ? { text: line } : line
+  S().set({ caption: { agentId: id, text, fact } })
   if (opts.look !== false && id !== 'sultan' && !inChamber(motion(id).pos.x)) lookAt(headOf(id))
   await speak(id, text)
+  // what is only written wants a moment longer
+  if (fact && token === lineToken) await sleep(900)
   if (token === lineToken) S().set({ caption: null })
 }
 
@@ -102,7 +135,7 @@ function sultanSays(text: string, ms = 1800) {
 
 let audienceToken = 0
 /** Calls someone before the throne to say `line`, or their report. True when they were heard out. `still`: asked on arrival, whether the line is still worth saying. */
-export async function summon(id: string, line?: string, still = () => true): Promise<boolean> {
+export async function summon(id: string, line?: string | Word, still = () => true): Promise<boolean> {
   if (busy() || S().dispersed && id !== 'katip') return false
   const st = S()
   if (st.audienceId === id) {
@@ -147,7 +180,7 @@ export async function summon(id: string, line?: string, still = () => true): Pro
   return report(id, a.title, token, still() ? line : '')
 }
 
-async function report(id: string, title: string, token: number, given?: string) {
+async function report(id: string, title: string, token: number, given?: string | Word) {
   if (token !== audienceToken) return false
   if (given !== undefined) {
     if (given) await say(id, given)
@@ -157,7 +190,12 @@ async function report(id: string, title: string, token: number, given?: string) 
   const fresh = S().feed.filter((n) => n.agentId === id && n.kind !== 'ferman').at(-1)
   S().set({ news: S().news.filter((n) => n !== id) })
   S().patchAgent(id, { unread: 0 })
-  const line = DEMO && fresh?.kind === 'execution' ? DEMO_SAY.after() : fresh ? `${fresh.title}. ${fresh.body}` : snap?.report.summary ?? t(`${title} emrinizde.`, `${title}, at your service.`)
+  const after = DEMO && fresh?.kind === 'execution'
+  if (snap?.word && !after) {
+    await say(id, snap.word)
+    return token === audienceToken
+  }
+  const line = after ? DEMO_SAY.after() : fresh ? `${fresh.title}. ${fresh.body}` : snap?.report.summary ?? t(`${title} emrinizde.`, `${title}, at your service.`)
   await say(id, SAY.hail(line))
   return token === audienceToken
 }
@@ -355,7 +393,7 @@ function scheduleIdea(ms: number) {
     if (!idea) return scheduleIdea(60_000)
     S().set({ idea })
     act('katip', 'bow', 0.9)
-    void say('katip', SAY.idea(idea.text))
+    void say('katip', S().realm ? REALM_SAY.thought() : SAY.idea(idea.text))
     scheduleIdea(IDEA_EVERY_MS)
   }, ms)
 }
@@ -404,7 +442,7 @@ export async function holdDivan() {
     walkTo(sp.agentId, spot.clone().addScaledVector(fwd, 0.9), () => act(sp.agentId, 'bow', 1), 1.2)
     await sleep(900)
     if (S().divan.phase !== 'speaking') break
-    await say(sp.agentId, sp.line)
+    await say(sp.agentId, { text: sp.line, fact: sp.fact })
     await sleep(250)
     if (!m.target) walkTo(sp.agentId, spot, undefined, 1.0)
   }
@@ -438,7 +476,7 @@ export async function recordDivanRecap() {
     const from: [number, number, number] = [h.x + side * 1.4, 1.75, h.z - 3.4]
     const to: [number, number, number] = [h.x + side * 0.9, 1.7, h.z - 2.2]
     playShot(from, to, [h.x, h.y, h.z], [h.x, h.y - 0.05, h.z], per / 1000, 34)
-    S().set({ caption: { agentId: sp.agentId, text: sp.line } })
+    S().set({ caption: { agentId: sp.agentId, text: sp.line, fact: sp.fact } })
     act(sp.agentId, 'talk', per / 1000)
     void speak(sp.agentId, sp.line)
     await sleep(per)
@@ -447,8 +485,9 @@ export async function recordDivanRecap() {
   playShot([0, 2.0, 0.6], [...EYE], [0, 1.6, 7], [0, 1.6, 6], 0.8, 50)
   await sleep(700)
   endShot()
-  await clip
-  S().set({ divan: { ...S().divan, phase: 'summary' }, letterbox: false, caption: null })
+  // the clip is there to be shared, and its card lies in the hall
+  if (await clip) closeDivan()
+  else S().set({ divan: { ...S().divan, phase: 'summary' }, letterbox: false, caption: null })
 }
 
 // ---------- dispersing and gathering the court ----------

@@ -35,7 +35,7 @@ export function AudienceCard() {
         <div>
           <h3>{a.title}</h3>
           <small>
-            {snap.real ? <b className="real">{snap.real.name}</b> : a.role}
+            {snap.real || snap.carries ? <b className="real">{snap.real?.name ?? snap.carries}</b> : a.role}
           </small>
         </div>
         <button className="x" onClick={() => dismiss()} aria-label={t('Gönder', 'Dismiss')}>
@@ -45,7 +45,7 @@ export function AudienceCard() {
       <nav className="tabs">
         {id === 'cellat' && (
           <button className={tab === 'heads' ? 'on' : ''} onClick={() => set({ audienceTab: 'heads' })}>
-            {t('Ajanlar', 'Agents')}
+            {snap.carries ? t('Projeler', 'Projects') : t('Ajanlar', 'Agents')}
           </button>
         )}
         <button className={tab === 'report' ? 'on' : ''} onClick={() => set({ audienceTab: 'report' })}>

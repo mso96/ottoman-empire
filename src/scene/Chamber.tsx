@@ -279,7 +279,7 @@ function jobPaper(a: Subject) {
   if (a.title !== a.workspace) wrap(a.title, 34, 3, y + 14)
   g.fillStyle = a.status === 'working' ? '#1f5a34' : '#6b4a22'
   g.font = face(32, 700)
-  g.fillText(standing(a.status), 192, 372)
+  g.fillText(a.since ?? standing(a.status), 192, 372, 340)
   g.fillStyle = '#8e1410'
   g.fillRect(52, 400, 280, 62)
   g.fillStyle = '#f6e6c4'
@@ -334,6 +334,7 @@ const ORDER = { working: 0, waiting: 1, done: 2, idle: 3 }
 function Warrants() {
   const feed = useCourt((s) => s.feed)
   const subjects = useCourt((s) => s.subjects)
+  const realm = useCourt((s) => !!s.realm)
   useEffect(() => {
     void loadSubjects()
     const timer = setInterval(() => void loadSubjects(), 6000)
@@ -342,7 +343,7 @@ function Warrants() {
   const [inked, setInked] = useState(false)
   useEffect(() => void letters().then(() => setInked(true)), [])
   // painted anew only when something on them has changed
-  const key = useLang((s) => s.lang) + inked + JSON.stringify(subjects.map((a) => [a.sessionId, a.workspace, a.title, a.status, a.away]))
+  const key = useLang((s) => s.lang) + inked + JSON.stringify(subjects.map((a) => [a.sessionId, a.workspace, a.title, a.status, a.away, a.since]))
   const jobs = useMemo(() => {
     const open = subjects.filter((a) => !a.away).sort((a, b) => ORDER[a.status] - ORDER[b.status])
     return open.slice(0, 8).map((a) => ({ id: a.sessionId, mat: jobPaper(a) }))
@@ -350,8 +351,9 @@ function Warrants() {
   const texts = useMemo(() => {
     const cut = feed.filter((n) => n.kind === 'execution').map((n) => n.body)
     const gone = subjects.filter((a) => a.away && !cut.some((c) => c.includes(a.workspace))).map((a) => a.name)
-    return [...cut, ...gone, ...before()].slice(0, 4)
-  }, [feed, key]) // eslint-disable-line react-hooks/exhaustive-deps
+    // where the projects are real, so are the dead
+    return [...cut, ...gone, ...(realm ? [] : before())].slice(0, 4)
+  }, [feed, key, realm]) // eslint-disable-line react-hooks/exhaustive-deps
   const mats = useMemo(() => texts.map((text) => warrant(text)), [texts])
   const cut = (id: string) => {
     const a = useCourt.getState().subjects.find((x) => x.sessionId === id)

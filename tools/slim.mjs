@@ -61,8 +61,8 @@ await each(files(dist).filter((f) => /\.(jpe?g|png)$/.test(f)), async (f) => {
   rmSync(f)
 })
 
-// what a shared link shows stays a .jpg: not every app opens the others
-if (site) cpSync('demo/preview.jpg', join(dist, 'preview.jpg'))
+// what a shared link shows stays a .jpg: not every app opens the others. court.jpg lies under the picture of an empire (src/share.ts)
+if (site) for (const f of ['preview.jpg', 'court.jpg']) if (existsSync(join('demo', f))) cpSync(join('demo', f), join(dist, f))
 
 // The room's light is blurred before use: half the width lights it the same.
 for (const f of files(dist).filter((f) => f.endsWith('_2k.hdr'))) writeFileSync(f, halve(readFileSync(f)))

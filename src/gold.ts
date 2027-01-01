@@ -1,7 +1,7 @@
 import { DEMO } from './env'
 import { locale, t } from './lang'
 import { DEMO_SAY } from './phrases'
-import type { AgentSnapshot } from './types'
+import type { AgentSnapshot, Word } from './types'
 import { court } from './bridge'
 import { useCourt } from './store'
 import { CHESTS, chestsOpen } from './data/hall'
@@ -89,12 +89,19 @@ export function noteWork(a: AgentSnapshot) {
 }
 async function countGold(first = false) {
   if (document.hidden && !first) return
-  const g = await court.countGold().catch(() => null)
-  if (!g) return
+  const from = court
+  const g = await from.countGold().catch(() => null)
+  if (!g || from !== court) return
   counted = Math.max(counted, g.tokens)
   today = g.today
   // what is already there simply lies there; only new gold is thrown in
   if (!S().gold) S().set({ gold: counted })
+}
+/** Another court has come, with a treasury of its own. */
+export function recount() {
+  counted = today = waiting = 0
+  S().set({ gold: 0, pour: null })
+  void countGold(true)
 }
 export const addJobs = (n = 1) => {
   ledger.total += n
@@ -109,7 +116,7 @@ export function noPayFor(a: AgentSnapshot | undefined) {
 }
 
 export const chestAt = () => {
-  const [x, z] = CHESTS[chestsOpen(S().gold) - 1]
+  const [x, z] = CHESTS[chestsOpen(S()) - 1]
   return [x, 0.55, z] as [number, number, number]
 }
 
@@ -156,7 +163,9 @@ const inWords = (n: number) => {
   const say = (x: number) => x.toLocaleString(locale(), { maximumFractionDigits: 1 })
   return n >= 1e9 ? `${say(n / 1e9)} ${t('milyar', 'billion')}` : n >= 1e6 ? `${say(n / 1e6)} ${t('milyon', 'million')}` : n >= 1e3 ? `${say(Math.round(n / 1e3))} ${t('bin', 'thousand')}` : String(n)
 }
-export function goldLine() {
+export function goldLine(): string | Word {
+  const { realm, agents } = S()
+  if (realm && agents.defterdar?.word) return agents.defterdar.word
   if (DEMO) return DEMO_SAY.treasury()
   const g = S().gold
   const jobs = ledger.total

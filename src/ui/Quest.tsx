@@ -23,7 +23,7 @@ export function Quest() {
       useCourt.subscribe((s, p) => {
         const now: Deed[] = []
         if (s.petitions.length < p.petitions.length) now.push('arz')
-        if (s.sealed && !p.sealed) now.push('ferman')
+        if (s.sealed && !p.sealed && !s.sealed.death) now.push('ferman')
         if (s.divan.phase === 'summary' && p.divan.phase !== 'summary') now.push('divan')
         if (p.execution && !s.execution) now.push('head')
         const fresh = now.filter((d) => !s.deeds.includes(d))

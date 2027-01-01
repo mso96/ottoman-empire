@@ -1,13 +1,30 @@
 # Ottoman Empire
 
-You are the Sultan, seated on the throne. Your AI agents are the court standing before you.
-First-person throne room. The courtiers are your real agents, from Claude Code or from Orca. They speak **English or Turkish**, whichever you pick on the start screen.
+You are the Sultan, seated on the throne. Your GitHub projects, or your AI agents, are the court standing before you.
+The courtiers speak **English or Turkish**, whichever you pick on the start screen.
 
-**[Enter the palace](https://ottoman-empire-634b.terminum.cloud)** in your browser: a made-up court, nothing to install. To rule your own agents, see [Play](#play).
+**[Enter the palace](https://ottoman-empire-634b.terminum.cloud)** in your browser and write your GitHub name: your projects fill the hall, open issues come as petitions, and the forgotten ones wait for the Executioner. Nothing to install, no sign-in.
+
+To rule your own AI agents (Claude Code or Orca) from the same throne, see [Play](#play).
 
 ![The throne room, with a made-up court](docs/throne-room.jpg)
 
 **Off with his head!** A bad idea, or a job you no longer want, goes to the Executioner. Your chats and files are never deleted. His chamber is not for everyone: the guard at the door asks for a password. Without it the axe still falls, but behind a closed door.
+
+## Your GitHub as an empire
+
+Your palace has an address of its own, the page's address with your GitHub name behind it: `…terminum.cloud/your-name`. Send it to anyone; they enter your hall, and can open their own from there. Any person or company on GitHub works.
+
+| On GitHub | In the palace |
+| --- | --- |
+| your projects, alive and asleep | what the Grand Vizier reports |
+| commits that carry your name | gold, one piece each (of a company: the commits of its three brightest projects) |
+| stars | the Astrologer's sky |
+| a project left half done | the Architect asks whether to go on |
+| an open issue | a petition, read out by the Scribe, with the link |
+| projects, the longest untouched first | the Executioner's list. A head that rolls gives you a death warrant to share |
+
+Your browser reads what is public from GitHub's own API. There is no key, no account and no server of ours in between, and nothing changes on GitHub: an answer stays in the palace, and so does a beheading. Forks are left out. GitHub answers about 60 questions an hour for one connection; when they are used up the start screen says so. Code: `src/realm.ts`, `src/bridge/githubCourt.ts`.
 
 ## Play
 
@@ -138,11 +155,13 @@ Faces: morph targets named `jawOpen`, `mouthOpen` or `viseme_aa` (Ready Player M
 
 ## The palace on the web
 
-`npm run demo` builds what stands at the address above: a made-up court, its lines recorded beforehand (`demo/voices`, made with `tools/record-demo.mjs`), no server and no keys. A push to `main` puts it online (`Dockerfile`, `tools/site.conf`); its address is in `.env.demo`.
+`npm run demo` builds what stands at the address above: GitHub empires, and a made-up court for who writes no name. Its lines are recorded beforehand (`demo/voices`, made with `tools/record-demo.mjs`); it needs no server and no keys. A push to `main` puts it online (`Dockerfile`, `tools/site.conf`); its address is in `.env.demo`.
+
+A first visit loads about 20 MB, nearly all of it models, textures and voices. So that many visitors cost nothing, `npm run files` puts those on Cloudflare Pages, where traffic is free, and writes their address into `.env.demo` (`npx wrangler login` once; `FILES_PROJECT` for another name). Run it again when `public/` or `demo/voices` change: until then the build says so and the page sends its own copies, as it does for a visitor who cannot reach Cloudflare. While working on it: `npx vite --mode demo`.
 
 ## Not built yet
 
-Sign-in, a palace at an address of your own, and the leaderboard.
+Sign-in, private projects, and the leaderboard.
 
 ## Your Orca agents
 
@@ -188,7 +207,8 @@ Agent ids are the ones in `src/data/agents.ts` (`sadrazam`, `katip`, `mimar`, `d
 ```
 src/
   types.ts              every shape the palace shows
-  bridge/               how the palace talks to agents (mock or HTTP + SSE)
+  bridge/               how the palace talks to agents (made up, GitHub projects, or HTTP + SSE)
+  realm.ts              a GitHub page, read as an empire
   data/agents.ts        the court: title, role, place in the hall, voice, optional model
   data/hall.ts          hall size, throne eye height, where audiences and the block are
   lang.ts / phrases.ts  the language of the palace, what the court says in set words

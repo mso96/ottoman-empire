@@ -16,7 +16,7 @@ export function NameTags() {
             <b>{a.title}</b>
             <small>
               <i className={`dot dot--${s?.status ?? 'idle'}`} />
-              {s?.real?.name ?? (a.id === 'sadrazam' ? t('Bütün ajanlar', 'All agents') : s?.real === null ? t('Henüz ajan yok', 'No agent yet') : a.role)}
+              {s?.real?.name ?? s?.carries ?? (a.id === 'sadrazam' ? t('Bütün ajanlar', 'All agents') : s?.real === null ? t('Henüz ajan yok', 'No agent yet') : a.role)}
             </small>
           </div>
         )

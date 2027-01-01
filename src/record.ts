@@ -1,7 +1,7 @@
 import { useCourt, type Clip } from './store'
 import { AGENT_BY_ID } from './data/agents'
-import { ADDRESS } from './env'
 import { lang, letters, t } from './lang'
+import { address } from './share'
 import { sound } from './audio/ambience'
 
 // Vertical clips (1080x1920) for X / TikTok / Reels: the 3D view is cropped to 9:16,
@@ -64,7 +64,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: 
   // up here no app lays its buttons over it
   ctx.fillStyle = 'rgba(243,232,210,.9)'
   ctx.font = '600 30px Manrope, sans-serif'
-  ctx.fillText(ADDRESS, W / 2, 216)
+  ctx.fillText(address(), W / 2, 216, W - 80)
   // subtitle
   const cap = useCourt.getState().caption
   if (cap) {
@@ -76,6 +76,11 @@ function drawFrame(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, kind: 
     ctx.font = '600 58px "Cormorant Garamond", serif'
     const lines = wrap(ctx, cap.text, W - 140)
     lines.forEach((l, i) => ctx.fillText(l, W / 2, H - 320 + i * 68))
+    if (cap.fact) {
+      ctx.fillStyle = '#f2cf7f'
+      ctx.font = '700 36px Manrope, sans-serif'
+      ctx.fillText(cap.fact, W / 2, H - 312 + lines.length * 68, W - 120)
+    }
   }
   // watermark
   ctx.fillStyle = 'rgba(243,232,210,.55)'
@@ -95,13 +100,11 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
   out.width = W
   out.height = H
   const ctx = out.getContext('2d')!
+  S().set({ recording: { kind, until: Date.now() + ms } })
   void letters()
+  const audio = S().muted ? null : await sound.recordStream()
   const video = out.captureStream(30)
-  const tracks = [...video.getVideoTracks()]
-  if (!S().muted) {
-    const audio = sound.recordStream()
-    if (audio) tracks.push(...audio.getAudioTracks())
-  }
+  const tracks = [...video.getVideoTracks(), ...(audio?.getAudioTracks() ?? [])]
   const stream = new MediaStream(tracks)
   const mime = MIMES.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
   let rec: MediaRecorder
@@ -109,12 +112,12 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
     rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 8_000_000 })
   } catch (e) {
     console.warn('Recording is not available here.', e)
+    S().set({ recording: null })
     return null
   }
   const chunks: Blob[] = []
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
   const start = performance.now()
-  S().set({ recording: { kind, until: Date.now() + ms } })
   let raf = 0
   const tick = () => {
     drawFrame(ctx, src, kind, Math.min(1, (performance.now() - start) / ms))
@@ -140,7 +143,7 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
 }
 
 /** the words that go with it; from the web page also where it is */
-const signed = (text: string) => (ADDRESS ? `${text} https://${ADDRESS}` : text)
+const signed = (text: string) => (address() ? `${text} https://${address()}` : text)
 
 /** Share a file with the phone's share sheet, or download it. */
 export async function shareOrDownload(url: string, name: string, mime: string, text: string) {

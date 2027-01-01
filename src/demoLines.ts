@@ -1,9 +1,18 @@
 import { AGENTS } from './data/agents'
 import { demoPetitions, divanLines, ideas, initialSnapshots, mentions, mentionTitle, notices, repliesOf, subjects } from './bridge/mockData'
-import { DEMO_SAY, SAY } from './phrases'
+import { DEMO_SAY, REALM_SAY, SAY } from './phrases'
 
 // What is said in the palace on the web page. It has no voices of its own to call, so every line is recorded
 // beforehand (tools/record-demo.mjs) and has to read the same here as where it is spoken.
+
+const SPEAKS: Record<string, (keyof typeof REALM_SAY)[]> = {
+  sadrazam: ['realm', 'campaign'],
+  defterdar: ['treasury'],
+  mimar: ['site', 'goOn'],
+  muneccim: ['stars', 'dark'],
+  katip: ['gaps', 'clean', 'trouble', 'nameless', 'thought'],
+  cellat: ['block', 'alive', 'ask'],
+}
 
 /** Everything the web page may need in the language of the palace, each line once. */
 export function demoLines(): { who: string; text: string }[] {
@@ -16,8 +25,10 @@ export function demoLines(): { who: string; text: string }[] {
     ['cellat', SAY.spared()],
     ['cellat', SAY.blow()],
     ['sadrazam', SAY.dismissed()],
+    ...Object.entries(SPEAKS).flatMap(([who, l]) => l.map((k): [string, string] => [who, REALM_SAY[k]()])),
     ...[SAY.behead(), SAY.decree(), SAY.open()].map((s): [string, string] => ['sultan', s]),
     ...subjects().flatMap((s): [string, string][] => [['cellat', SAY.remove(s.workspace)], ...(s.status === 'working' ? [['cellat', SAY.stop(s.workspace)] as [string, string]] : [])]),
+    ...['sadrazam', 'katip'].flatMap((who): [string, string][] => [[who, SAY.gladly()], [who, SAY.asYouSay()]]),
     ...demoPetitions().flatMap((p): [string, string][] => [[p.agentId, SAY.petition(p.text)], [p.agentId, SAY.gladly()], [p.agentId, SAY.asYouSay()]]),
     ...initialSnapshots().map((a): [string, string] => [a.id, SAY.hail(a.report.summary)]),
     ...notices().map((n): [string, string] => [n.agentId, SAY.hail(`${n.title}. ${n.body}`)]),

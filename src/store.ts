@@ -1,14 +1,14 @@
 import { mock, palace, startQuality } from './env'
 import { create } from 'zustand'
 import lock from './lock.json'
-import type { AgentSnapshot, ChatMessage, DivanSummary, Idea, Petition, Mood, Status, Subject } from './types'
+import type { Realm } from './realm'
+import type { AgentSnapshot, ChatMessage, DivanSummary, Idea, Petition, Mood, Status, Subject, Word } from './types'
 
 export type Quality = 'high' | 'low'
 export type Area = 'hall' | 'library' | 'treasury' | 'cellat'
 
-export interface Caption {
+export interface Caption extends Word {
   agentId: string | 'sultan'
-  text: string
 }
 
 export interface NewsItem {
@@ -24,6 +24,8 @@ export interface SealedFerman {
   to: string
   text: string
   sealedAt: string
+  /** it took a head */
+  death?: boolean
 }
 
 export interface Clip {
@@ -46,6 +48,8 @@ interface CourtState {
   /** the hall stands: everything is loaded and has been drawn */
   built: boolean
   bridgeName: string
+  /** on the web page: whose GitHub page fills the palace; null: the court is made up */
+  realm: Realm | null
   agents: Record<string, AgentSnapshot & { unread: number }>
   typing: Record<string, boolean>
 
@@ -97,7 +101,7 @@ interface CourtState {
   voice: boolean
   showHelp: boolean
   showSetup: boolean
-  /** on the web page: how to rule your own agents */
+  /** on the web page: your empire to show around, or how to found one */
   showOwn: boolean
   /** this browser knows the password of the Cellat's chamber */
   unlocked: boolean
@@ -141,6 +145,7 @@ export const useCourt = create<CourtState>((set, get) => ({
   opening: params.has('nohelp') || inside() ? null : 'title',
   built: false,
   bridgeName: '',
+  realm: null,
   agents: {},
   typing: {},
   hoverId: null,

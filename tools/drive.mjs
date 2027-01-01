@@ -6,8 +6,10 @@
 // SIZE=1920x1080: another window
 // SOUND=1: with the court's voices on (the browser itself stays silent)
 // MIC=file.wav: what the page hears when it opens the microphone
+// BASE=http://…: another palace than the one on 5317; a built one has no modules to reach into, DEV=1 says that this one has
+// BEFORE=file.js: runs in the page before its own code does
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const [out, query, ...steps] = process.argv.slice(2)
@@ -38,11 +40,12 @@ const send = (method, params = {}) => new Promise((r) => (wait.set(++n, r), ws.s
 const MODULE = `const module=(f)=>import(performance.getEntriesByType('resource').map((e)=>e.name).find((n)=>n.includes('/src/'+f+'.ts?t='))??'/src/'+f+'.ts');`
 const js = async (code) => {
   // BASE=…: the built palace, which has no modules to reach into
-  const r = await send('Runtime.evaluate', { expression: process.env.BASE ? `(async()=>{${code}})()` : `(async()=>{${MODULE}const [c,w,m,s]=await Promise.all(['controller','walk','motion','store'].map(module));const S=s.useCourt;${code}})()`, awaitPromise: true, returnByValue: true })
+  const r = await send('Runtime.evaluate', { expression: process.env.BASE && !process.env.DEV ? `(async()=>{${code}})()` : `(async()=>{${MODULE}const [c,w,m,s]=await Promise.all(['controller','walk','motion','store'].map(module));const S=s.useCourt;${code}})()`, awaitPromise: true, returnByValue: true })
   return r.exceptionDetails ? 'THROW ' + r.exceptionDetails.exception?.description : r.result?.value
 }
 await send('Runtime.enable')
 await send('Page.enable')
+if (process.env.BEFORE) await send('Page.addScriptToEvaluateOnNewDocument', { source: readFileSync(process.env.BEFORE, 'utf8') })
 if (process.env.SIZE) {
   const [width, height] = process.env.SIZE.split('x').map(Number)
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })

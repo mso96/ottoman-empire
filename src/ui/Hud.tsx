@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useCourt } from '../store'
 import { palace } from '../env'
 import { lang, locale, setLang, t } from '../lang'
+import { empire } from '../phrases'
 import { visitCellat } from '../walk'
 import { closeDivan, disperse, holdDivan, openFerman, reassemble, setMood, setMuted, setVoice } from '../controller'
 import { DEMO } from '../env'
 import { nextPetition, showGold } from '../command'
 import { clock, useHours } from './format'
+import { mine } from './useName'
 import { Icon } from './icons'
 import type { Mood } from '../types'
 
@@ -30,6 +32,7 @@ export function Hud() {
   const phase = useCourt((s) => s.divan.phase)
   const waiting = useCourt((s) => (s.petition || s.order ? 0 : s.petitions.length))
   const gold = useCourt((s) => s.gold)
+  const realm = useCourt((s) => s.realm)
   const cinematic = useCourt((s) => s.letterbox)
   const unlocked = useCourt((s) => s.unlocked)
   const set = useCourt((s) => s.set)
@@ -58,13 +61,13 @@ export function Hud() {
     <div className={`hud ${cinematic ? 'hud--hidden' : ''}`}>
       <div className="hud__corner hud__corner--left">
         <div className="tugra">
-          <b>Ottoman Empire</b>
+          <b>{realm ? empire(realm.login) : 'Ottoman Empire'}</b>
           <small>
             {night ? <Icon.moon /> : <Icon.sun />} {clock(hours)}
           </small>
         </div>
-        <button key={Math.floor(gold / 1e5)} className="gbtn hud__gold" onClick={() => void showGold()} title={t(`${gold.toLocaleString(locale())} altın: harcanan her token için bir tane`, `${gold.toLocaleString(locale())} gold: one for every token spent`)} aria-label={t(`Hazine: ${gold} altın`, `Treasury: ${gold} gold`)}>
-          <Icon.coin /> {gold.toLocaleString(lang(), { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+        <button key={Math.floor(gold / 1e5)} className="gbtn hud__gold" onClick={() => void showGold()} title={`${gold.toLocaleString(locale())} ${realm ? t('altın: her commit için bir tane', 'gold: one for every commit') : t('altın: harcanan her token için bir tane', 'gold: one for every token spent')}`} aria-label={t(`Hazine: ${gold} altın`, `Treasury: ${gold} gold`)}>
+          <Icon.coin /> {realm?.commits === null ? '…' : gold < 1000 ? gold : gold.toLocaleString(lang(), { notation: 'compact', minimumFractionDigits: 1, maximumFractionDigits: 1 })}
         </button>
       </div>
       <div className="hud__corner hud__corner--right">
@@ -108,7 +111,7 @@ export function Hud() {
               </button>
               {DEMO && (
                 <button role="menuitem" onClick={() => pick(() => set({ showOwn: true }))}>
-                  {t('Kendi ajanlarınızı yönetin', 'Rule your own agents')}
+                  {realm && realm.login.toLowerCase() === mine().toLowerCase() ? t('İmparatorluğunuzu gösterin', 'Show your empire') : t('Kendi imparatorluğunuz', 'Your own empire')}
                 </button>
               )}
               {palace && (

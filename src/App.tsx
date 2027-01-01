@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Scene } from './scene/Scene'
 import { boot, closeDivan, holdDivan, openFerman } from './controller'
 import { useLang } from './lang'
+import { empire } from './phrases'
 import { useCourt } from './store'
 import { sound } from './audio/ambience'
 import { NameTags } from './ui/NameTags'
@@ -29,6 +30,8 @@ import { WalkBar } from './ui/WalkBar'
 export function App() {
   const { lang, chosen } = useLang()
   const outside = useCourt((s) => s.opening === 'title')
+  const realm = useCourt((s) => s.realm)
+  useEffect(() => void (document.title = realm ? empire(realm.login) : 'Ottoman Empire'), [realm, lang])
   useEffect(() => {
     void boot()
     // browsers only allow sound after a click: resume on the first one if the Sultan wants sound

@@ -1,9 +1,18 @@
 import { AGENT_BY_ID } from './data/agents'
 import { ADDRESS } from './env'
 import { lang, letters, locale, t } from './lang'
-import type { SealedFerman } from './store'
+import { empire } from './phrases'
+import { survey, type Realm } from './realm'
+import { useCourt, type SealedFerman } from './store'
 
-// The ferman as a shareable picture: parchment, tuğra-like calligraphy, the decree, a wax seal.
+// Pictures to show around: a ferman (parchment, tuğra-like calligraphy, the decree, a wax seal), and on the web page
+// the whole empire of a GitHub page.
+
+/** What is written on them: where the palace stands, and on the web page also whose it is. */
+export const address = () => {
+  const { realm } = useCourt.getState()
+  return ADDRESS && realm ? `${ADDRESS}/${realm.login}` : ADDRESS
+}
 
 const W = 1080
 const H = 1350
@@ -108,7 +117,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   return out
 }
 
-export async function fermanCard(f: SealedFerman, sultanName = t('Sultan', 'The Sultan')): Promise<{ url: string; blob: Blob }> {
+const png = async (c: HTMLCanvasElement, type = 'image/png') => URL.createObjectURL(await new Promise<Blob>((r) => c.toBlob((b) => r(b!), type, 0.92)))
+
+export async function fermanCard(f: SealedFerman): Promise<string> {
+  const { realm } = useCourt.getState()
+  const sultan = realm ? `Sultan ${realm.login}` : t('Sultan', 'The Sultan')
   await document.fonts?.load('700 120px Amiri').catch(() => undefined)
   await letters(f.text)
   const c = document.createElement('canvas')
@@ -131,11 +144,11 @@ export async function fermanCard(f: SealedFerman, sultanName = t('Sultan', 'The 
   ctx.fillText('فرمان', W / 2, 290)
   ctx.fillStyle = '#5a3c18'
   ctx.font = 'italic 40px "Cormorant Garamond", serif'
-  ctx.fillText(t('Sultan’ın fermanıdır', 'By imperial decree of the Sultan'), W / 2, 370)
+  ctx.fillText(f.death ? t('İdam fermanıdır', 'A death warrant, by order of the Sultan') : t('Sultan’ın fermanıdır', 'By imperial decree of the Sultan'), W / 2, 370)
   const a = AGENT_BY_ID[f.to]
   ctx.font = '600 30px Manrope, sans-serif'
   ctx.fillStyle = '#1f5a5a'
-  ctx.fillText(`${t('', 'to ')}${a?.to ?? f.to}, ${a?.role ?? ''}`.toLocaleUpperCase(lang()), W / 2, 440)
+  ctx.fillText(`${t('', 'to ')}${a?.to ?? f.to}${f.death ? '' : `, ${a?.role ?? ''}`}`.toLocaleUpperCase(lang()), W / 2, 440)
   // ornament line
   ctx.strokeStyle = '#b8862e'
   ctx.lineWidth = 2
@@ -159,7 +172,7 @@ export async function fermanCard(f: SealedFerman, sultanName = t('Sultan', 'The 
   ctx.font = 'italic 34px "Cormorant Garamond", serif'
   ctx.fillStyle = '#5a3c18'
   const d = new Date(f.sealedAt)
-  ctx.fillText(`${t('Mühür tarihi:', 'Sealed')} ${d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })} · ${sultanName}`, W / 2, 1110)
+  ctx.fillText(`${t('Mühür tarihi:', 'Sealed')} ${d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })} · ${sultan}`, W / 2, 1110)
   seal(ctx, W / 2, 1200, 74)
   ctx.font = '600 22px Manrope, sans-serif'
   ctx.fillStyle = 'rgba(70,45,20,.55)'
@@ -167,7 +180,79 @@ export async function fermanCard(f: SealedFerman, sultanName = t('Sultan', 'The 
   ctx.fillText('Ottoman Empire', W - 110, H - 104)
   // below the frame, clear of the seal
   ctx.textAlign = 'center'
-  ctx.fillText(ADDRESS, W / 2, H - 20)
-  const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
-  return { url: URL.createObjectURL(blob), blob }
+  ctx.fillText(address(), W / 2, H - 20)
+  return png(c)
+}
+
+/** What an empire is measured by; the heads taken here are missing from it. */
+export function measures(realm: Realm) {
+  const gone = useCourt.getState().subjects.filter((a) => a.away).map((a) => a.sessionId)
+  const { works, asleep, stars } = survey(realm, new Set(gone))
+  const all: [number | null, string, string][] = [
+    [works.length, t('Proje', 'Projects'), t('proje', works.length === 1 ? 'project' : 'projects')],
+    [stars, t('Yıldız', 'Stars'), t('yıldız', stars === 1 ? 'star' : 'stars')],
+    [realm.commits, t('Altın', 'Gold'), t('altın', 'gold')],
+    gone.length ? [gone.length, t('Kelle', 'Heads taken'), t('kelle', gone.length === 1 ? 'head' : 'heads')] : [asleep.length, t('Uykuda', 'Asleep'), t('uykuda', 'asleep')],
+  ]
+  return all.flatMap(([n, label, word]) => (n ? [{ n: n.toLocaleString(locale(), n < 1e5 ? {} : { notation: 'compact' }), label, word }] : []))
+}
+/** the words that go with the picture */
+export const boast = (realm: Realm) =>
+  `${empire(realm.login)}: ${measures(realm).map((m) => `${m.n} ${m.word}`).join(', ')} 👑 ${t('Sizinki nasıl?', 'What does yours look like?')}`
+
+const loaded = (src: string) =>
+  new Promise<HTMLImageElement | null>((done) => {
+    const i = new Image()
+    i.onload = () => done(i)
+    i.onerror = () => done(null)
+    i.src = src
+  })
+
+/** The empire as a picture: the court by lamplight, whose it is, and what it counts. */
+export async function empireCard(realm: Realm): Promise<string> {
+  const { login, since } = realm
+  const [court] = await Promise.all([loaded('/court.jpg'), letters(login)])
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#1a0d05'
+  ctx.fillRect(0, 0, W, H)
+  if (court) ctx.drawImage(court, 0, 0, W, H)
+  const shade = (from: number, to: number, dark: number) => {
+    const g = ctx.createLinearGradient(0, from, 0, to)
+    g.addColorStop(0, `rgba(10,4,1,${dark})`)
+    g.addColorStop(1, 'rgba(10,4,1,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, Math.min(from, to), W, Math.abs(to - from))
+  }
+  shade(0, 560, 0.97)
+  shade(H, 820, 0.96)
+  ctx.textAlign = 'center'
+  const line = (text: string, y: number, size: number, color: string, face = (px: number) => `600 ${px}px "Cormorant Garamond", serif`, wide = W - 120) => {
+    ctx.font = face(size)
+    ctx.font = face(Math.min(size, (size * wide) / ctx.measureText(text).width))
+    ctx.fillStyle = color
+    ctx.fillText(text, W / 2, y)
+  }
+  const sans = (px: number) => `600 ${px}px Manrope, sans-serif`
+  ctx.shadowColor = 'rgba(0,0,0,.7)'
+  ctx.shadowBlur = 26
+  line(login, 176, 168, '#ffe9bd')
+  line(empire(login).slice(login.length + 1), 276, 96, '#ffe9bd')
+  line(t(`${since} yılından beri tahtta`, `On the throne since ${since}`), 340, 40, '#f0dfba', (px) => `italic 500 ${px}px "Cormorant Garamond", serif`)
+  const all = measures(realm)
+  all.forEach((m, i) => {
+    const x = (W * (i + 0.5)) / all.length
+    ctx.fillStyle = '#ffe9bd'
+    ctx.font = `600 ${m.n.length > 5 ? 76 : 96}px "Cormorant Garamond", serif`
+    ctx.fillText(m.n, x, 1156)
+    ctx.fillStyle = '#e3bf6a'
+    ctx.font = sans(27)
+    ctx.fillText(m.label, x, 1214)
+  })
+  ctx.fillStyle = 'rgba(227,191,106,.55)'
+  ctx.fillRect(90, 1252, W - 180, 1.5)
+  line(address(), 1306, 30, 'rgba(247,236,212,.92)', sans)
+  return png(c, 'image/jpeg')
 }

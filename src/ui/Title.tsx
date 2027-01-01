@@ -1,11 +1,14 @@
 import { useProgress } from '@react-three/drei'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { setMuted } from '../controller'
 import { sitDown, takeTheThrone } from '../entrance'
 import { DEMO, touch } from '../env'
 import { guess, letters, locale, setLang, t, useLang, type Lang } from '../lang'
+import { empire } from '../phrases'
+import { readName } from '../realm'
 import { useCourt } from '../store'
 import { clock, useHours } from './format'
+import { mine, useName } from './useName'
 
 const TONGUES: Record<Lang, { name: string; welcome: string }> = {
   tr: { name: 'Türkçe', welcome: 'Hoş geldiniz, Hünkârım' },
@@ -15,12 +18,17 @@ const other = (l: Lang): Lang => (l === 'tr' ? 'en' : 'tr')
 /** about as many files as the hall is made of: the count is not known before the first ones are open */
 const FILES = 90
 
+/** the GitHub name in the address, or the one that came in last */
+const known = () => (DEMO ? (readName(location.pathname.slice(1)) ?? mine()) : '')
+
 /** The start screen: the hall itself behind the name, one button to the throne. The language is asked once. */
 export function Title() {
   const { lang, chosen } = useLang()
   const opening = useCourt((s) => s.opening)
   const built = useCourt((s) => s.built)
   const [called, setCalled] = useState(false)
+  const [open, setOpen] = useState(false)
+  const name = useName(known(), DEMO && !touch)
   const [gone, setGone] = useState(false)
   const [lettered, setLettered] = useState(false)
   const done = useLoaded(built)
@@ -29,8 +37,8 @@ export function Title() {
   // the name waits for its own letters, but not for long
   useEffect(() => void Promise.race([letters(), new Promise((r) => setTimeout(r, 1500))]).then(() => setLettered(true)), [])
   useEffect(() => {
-    if (called && built) takeTheThrone()
-  }, [called, built])
+    if (open && built) takeTheThrone()
+  }, [open, built])
   useEffect(() => {
     if (opening || !built) return
     const timer = setTimeout(() => setGone(true), 1200)
@@ -42,19 +50,30 @@ export function Title() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [opening])
-  if (gone) return null
+  if (gone && !opening) return null
 
-  const enter = (aloud: boolean) => {
+  const enter = async (aloud: boolean, as?: string) => {
+    // at once, in the click itself: after waiting for an answer the browser would not allow any sound
     setMuted(!aloud)
     setCalled(true)
+    if (await name.open(as)) setOpen(true)
+    else setCalled(false)
   }
+  const whose = (in_ && chosen && name.login) || null
   return (
     <div className={`title ${built ? 'title--built' : ''} ${opening === 'way' ? 'title--way' : !in_ && built ? 'title--out' : ''}`} onClick={opening === 'way' ? sitDown : undefined}>
       <div className="title__still" />
       <div className="title__shade" />
       <div className={`title__in ${lettered ? '' : 'title__in--blank'}`}>
         <i className="tughra" aria-hidden />
-        <h1>Ottoman Empire</h1>
+        {whose ? (
+          <h1 style={{ '--chars': empire(whose).length, '--word': Math.max(whose.length, 14) } as CSSProperties}>
+            {/* too long for a phone: on a line of its own */}
+            {whose} <span className={empire(whose).length > 14 ? 'low' : ''}>{empire(whose).slice(whose.length + 1)}</span>
+          </h1>
+        ) : (
+          <h1>Ottoman Empire</h1>
+        )}
         {in_ && !chosen && (
           <div className="tongues" role="group" aria-label="Türkçe / English">
             {[guess, other(guess)].map((l, i) => (
@@ -66,24 +85,44 @@ export function Title() {
           </div>
         )}
         {in_ && chosen && (
-          <div className="title__menu" key={lang}>
-            <p>{t('Yapay zekâ ajanlarınızın saray simülasyonu. Sultan sizsiniz.', 'A palace simulation of your AI agents. You are the Sultan.')}</p>
-            <button className="title__go" autoFocus disabled={called} onClick={() => enter(true)}>
-              {called ? t('Kapılar açılıyor…', 'The gates are opening…') : t('Tahta çık', 'Take the throne')}
-            </button>
-            <div>
-              <button disabled={called} onClick={() => enter(false)}>
+          <form
+            className="title__menu"
+            key={lang}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!called) void enter(true)
+            }}
+          >
+            <p>{DEMO ? t('GitHub sayfanız bir saray olsun. Sultan sizsiniz.', 'Your GitHub is the palace. You are the Sultan.') : t('Yapay zekâ ajanlarınızın saray simülasyonu. Sultan sizsiniz.', 'A palace simulation of your AI agents. You are the Sultan.')}</p>
+            <div className="title__gate">
+              {DEMO && name.field}
+              <button className="title__go" autoFocus={!DEMO} disabled={called}>
+                {name.asking && !name.empty ? t('Projeler okunuyor…', 'Reading the projects…') : called ? t('Kapılar açılıyor…', 'The gates are opening…') : t('Tahta çık', 'Take the throne')}
+              </button>
+            </div>
+            {name.why && (
+              <small role="alert">
+                {name.why}
+                <button type="button" onClick={() => void enter(true, '')}>
+                  {t('Adsız gir', 'Go in without a name')}
+                </button>
+              </small>
+            )}
+            <div className="title__more">
+              <button type="button" disabled={called} onClick={() => void enter(false)}>
                 {t('Sessiz gir', 'Enter quietly')}
               </button>
-              <button onClick={() => useCourt.setState({ showHelp: true })}>{t('Nasıl oynanır', 'How to play')}</button>
-              <button lang={other(lang)} onClick={() => setLang(other(lang))}>
+              <button type="button" onClick={() => useCourt.setState({ showHelp: true })}>
+                {t('Nasıl oynanır', 'How to play')}
+              </button>
+              <button type="button" lang={other(lang)} onClick={() => setLang(other(lang))}>
                 {TONGUES[other(lang)].name}
               </button>
             </div>
-          </div>
+          </form>
         )}
       </div>
-      {opening !== 'way' && <p className="title__foot">{built ? <Outside /> : <Building done={done} words={chosen} />}</p>}
+      {opening !== 'way' && <p className="title__foot">{built ? <Outside named={!name.empty} /> : <Building done={done} words={chosen} />}</p>}
       <div className="title__bar" style={{ transform: `scaleX(${done})` }} />
       {opening === 'way' && <Arrival />}
     </div>
@@ -115,13 +154,13 @@ function Building({ done, words }: { done: number; words: boolean }) {
 }
 
 /** What goes on in there, before the Sultan goes in. */
-function Outside() {
+function Outside({ named }: { named: boolean }) {
   const hours = useHours()
   const here = useHere()
   const asks = useCourt((s) => s.petitions.length)
   const { chosen } = useLang()
   if (!chosen) return null
-  if (DEMO) return t('Bu saray uydurma. Yazdığınız hiçbir şey bu sayfadan çıkmaz.', 'This court is made up. Nothing you write leaves this page.')
+  if (DEMO) return named ? t('Yalnız herkese açık sayfa okunur. GitHub’da hiçbir şey değişmez.', 'Only the public page is read. Nothing changes on GitHub.') : t('Ad yazmazsanız uydurma bir saray açılır.', 'Without a name, a made-up palace opens.')
   return [t('Topkapı Sarayı', 'Topkapı Palace'), clock(hours), here, asks ? t(`${asks} arz bekliyor`, asks === 1 ? '1 petition waits' : `${asks} petitions wait`) : ''].filter(Boolean).join(' · ')
 }
 
@@ -129,10 +168,11 @@ function Outside() {
 function Arrival() {
   const hours = useHours()
   const here = useHere()
+  const realm = useCourt((s) => s.realm)
   return (
     <>
       <div className="arrival">
-        <b>{t('Topkapı Sarayı', 'Topkapı Palace')}</b>
+        <b>{realm ? empire(realm.login) : t('Topkapı Sarayı', 'Topkapı Palace')}</b>
         <span>
           {new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })}, {clock(hours)}
         </span>
@@ -145,5 +185,7 @@ function Arrival() {
 
 function useHere() {
   const n = useCourt((s) => Object.values(s.agents).filter((a) => a.real).length)
+  const works = useCourt((s) => s.realm?.repos.length)
+  if (works) return t(`${works} proje huzurda`, works === 1 ? '1 project in attendance' : `${works} projects in attendance`)
   return n ? t(`${n} ajan huzurda`, n === 1 ? '1 agent in attendance' : `${n} agents in attendance`) : ''
 }

@@ -14,6 +14,12 @@ export interface ModelRef {
 
 export type Mood = 'content' | 'wrathful' | 'melancholy' | 'festive'
 
+/** What is said, and under it what it is about: a recorded voice knows no names and no numbers. */
+export interface Word {
+  text: string
+  fact?: string
+}
+
 export interface Metric {
   label: string
   value: string
@@ -62,6 +68,9 @@ export interface AgentSnapshot {
   chat: ChatMessage[]
   /** what they answer to "what did you do today?" */
   brief?: string
+  /** in an empire made of a GitHub page: what stands over their head, and what they say before the throne */
+  carries?: string
+  word?: Word
   /** The real agent behind the courtier; null when nobody is there. Left out by the mock court. */
   real?: { name: string; sessionId: string } | null
 }
@@ -78,6 +87,8 @@ export interface Subject {
   status: Status
   /** sent away from the palace; the chat itself is untouched */
   away: boolean
+  /** a GitHub project: how long nobody has touched it */
+  since?: string
 }
 
 export interface FermanDraft {
@@ -112,11 +123,16 @@ export interface Petition {
   at: string
   /** the agent is waiting for the answer in the middle of its work */
   live?: boolean
+  /** how it is brought, when not in its own words */
+  word?: Word
+  /** where it can be read in full */
+  url?: string
 }
 
 export interface DivanSpeech {
   agentId: string
   line: string
+  fact?: string
 }
 
 export interface DivanSummary {

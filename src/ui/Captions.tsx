@@ -24,6 +24,7 @@ export function Captions() {
           <>
             <b>{who}</b>
             <p key={cap.text}>{cap.text}</p>
+            {cap.fact && <small key={cap.fact}>{cap.fact}</small>}
           </>
         )}
       </div>

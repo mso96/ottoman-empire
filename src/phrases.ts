@@ -30,6 +30,34 @@ export const SAY = {
   spared: () => t('Canı bağışlandı, Hünkârım.', 'Its life is spared, my Sultan.'),
 }
 
+/** "ada Empire": the name stays as it is written, without endings */
+export const empire = (login: string) => t(`${login} İmparatorluğu`, `${login} Empire`)
+
+/** On the web page, when a GitHub page fills the palace. The names and numbers stand written under these words. */
+export const REALM_SAY = {
+  // the Sadrazam
+  realm: () => t('Hünkârım, mülkünüzün dökümü budur.', 'My Sultan, this is the state of your realm.'),
+  campaign: () => t('Hünkârım, asker hazır. Yeni bir sefere çıkalım mı?', 'My Sultan, the men are ready. Shall we set out on a new campaign?'),
+  // the Defterdar
+  treasury: () => t('Hünkârım, her emeğiniz bir altın olmuş.', 'My Sultan, every piece of your work has turned to gold.'),
+  // Mimar Sinan
+  site: () => t('Hünkârım, ustalarım en son burada çalıştı.', 'My Sultan, this is where my builders last worked.'),
+  goOn: () => t('Hünkârım, ustalar hazır. Bu yapıya devam edelim mi?', 'My Sultan, the builders are ready. Shall we go on with this one?'),
+  // the Müneccimbaşı
+  stars: () => t('Hünkârım, göğünüzün en parlak yıldızı bu.', 'My Sultan, this is the brightest star in your sky.'),
+  dark: () => t('Hünkârım, göğünüz henüz karanlık. Yıldızlar sabır ister.', 'My Sultan, your sky is still dark. Stars ask for patience.'),
+  // the Kâtip
+  gaps: () => t('Hünkârım, defterde adı olan ama sözü olmayan işler var.', 'My Sultan, some works in your books have a name, and not a word about them.'),
+  clean: () => t('Hünkârım, defterleriniz tertemiz. Her işin sözü yazılı.', 'My Sultan, your books are spotless. Every work has its words.'),
+  trouble: () => t('Hünkârım, kapıda bir dertli var. Çare bulalım mı?', 'My Sultan, someone is at the gate with a trouble. Shall we help them?'),
+  nameless: () => t('Hünkârım, bu işin ne olduğunu kimse bilmiyor. Bir satır yazalım mı?', 'My Sultan, nobody can tell what this work is. Shall we write a line about it?'),
+  thought: () => t('Hünkârım, bir fikrim var.', 'My Sultan, I have a thought.'),
+  // the Cellat
+  block: () => t('Hünkârım, bunlara çoktandır el sürmediniz. Kütük hazır.', 'My Sultan, you have not touched these in a long time. The block is ready.'),
+  alive: () => t('Hünkârım, hepsi yaşıyor. Yine de kütük hazır.', 'My Sultan, they are all alive. Still, the block is ready.'),
+  ask: () => t('Hünkârım, kellesini alayım mı?', 'My Sultan, shall I take its head?'),
+}
+
 /** Only on the web page, whose court is made up. */
 export const DEMO_SAY = {
   welcome: () => t('Hoş geldiniz, Hünkârım. Saray iş başında, iki arz da cevabınızı bekliyor.', 'Welcome, my Sultan. Your court is at work, and two petitions wait for your word.'),

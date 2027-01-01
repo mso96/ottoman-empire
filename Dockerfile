@@ -1,4 +1,4 @@
-# The palace for visitors (npm run demo): a made-up court, recorded voices, files light enough for a phone.
+# The palace for visitors (npm run demo): GitHub empires and a made-up court, recorded voices, files light enough for a phone.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

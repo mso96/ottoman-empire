@@ -486,8 +486,12 @@ export const sound = {
     }
   },
   /** An audio stream of everything the palace plays, for recording clips. */
-  recordStream(): MediaStream | null {
+  async recordStream(): Promise<MediaStream | null> {
     const c = ctx ?? ensure()
+    // when the sound card stands still, waiting for its sound would cut the film short
+    const at = c.currentTime
+    await new Promise((r) => setTimeout(r, 150))
+    if (c.currentTime === at) return null
     if (!recordTap) {
       recordTap = c.createMediaStreamDestination()
       master.connect(recordTap)

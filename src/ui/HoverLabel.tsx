@@ -26,9 +26,9 @@ export function HoverLabel() {
         <>
           <b>{a.title}</b>
           <small>
-            {snap?.real?.name ?? a.role}
+            {snap?.real?.name ?? snap?.carries ?? a.role}
           </small>
-          <em className={`st st--${snap?.status ?? 'idle'}`}>{news ? t('Size haberi var', 'Has news for you') : `${status()[snap?.status ?? 'idle']}${snap?.note ? ` · ${snap.note}` : ''}`}</em>
+          <em className={`st st--${snap?.status ?? 'idle'}`}>{news ? t('Size haberi var', 'Has news for you') : `${status()[snap?.status ?? 'idle']}${snap?.note && snap.note !== snap.carries ? ` · ${snap.note}` : ''}`}</em>
           <i>{t('Çağırmak için tıklayın', 'Click to summon')}</i>
         </>
       )}
