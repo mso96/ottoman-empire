@@ -1,0 +1,10 @@
+node_modules
+dist
+.env.local
+.DS_Store
+*.tsbuildinfo
+__pycache__/
+server/court.json
+server/.voices/
+server/.gold.json
+server/.live.json

@@ -1,0 +1,93 @@
+import type { AgentDef } from '../types'
+import { CELLAT_HOME } from './chamber'
+
+// The court: five before the throne and the Cellat in his chamber. The Sultan sits at (0, 0) looking
+// toward +z; from the seat, "right" is -x. Models come from /models/<id>.glb, built by tools/characters
+// at true height (scale 1: a turban must not count toward the automatic 1.78 m).
+
+export const AGENTS: AgentDef[] = [
+  {
+    id: 'sadrazam',
+    title: 'Sadrazam',
+    epithet: 'Grand Vizier',
+    role: 'Chief of Staff & Product',
+    duty: 'Runs the court, decides what gets built next and hands out the work.',
+    spot: [-2.5, 2.8],
+    pose: 'stand',
+    council: true,
+    eye: 1.74,
+    colors: { robe: '#efe7d3', inner: '#21563f' },
+    voice: { pitch: 0.6, rate: 0.88 },
+    model: { scale: 1 },
+  },
+  {
+    id: 'katip',
+    title: 'Kâtip',
+    epithet: 'Royal Scribe',
+    role: 'Executive Assistant',
+    duty: 'Stands by the throne with his tablet: reminders, replies and fresh ideas.',
+    spot: [1.95, 1.5],
+    pose: 'stand',
+    eye: 1.56,
+    colors: { robe: '#2b4c8c', inner: '#efe6d2' },
+    voice: { pitch: 1.12, rate: 1.05 },
+    model: { scale: 1, clips: { work: 'work' } },
+  },
+  {
+    id: 'mimar',
+    title: 'Mimar Sinan',
+    epithet: 'Chief Architect',
+    role: 'CTO & Bot Architect',
+    duty: 'Builds the engine room and every new agent: architecture, uptime, releases.',
+    spot: [-2.9, 5.4],
+    pose: 'stand',
+    council: true,
+    eye: 1.79,
+    colors: { robe: '#7a5a33', inner: '#e8dcc0' },
+    voice: { pitch: 0.7, rate: 0.92 },
+    model: { scale: 1 },
+  },
+  {
+    id: 'defterdar',
+    title: 'Defterdar',
+    epithet: 'Treasurer',
+    role: 'Growth & Revenue Analyst',
+    duty: 'Counts every akçe: revenue, growth, key numbers.',
+    spot: [2.7, 4.5],
+    pose: 'stand',
+    council: true,
+    eye: 1.58,
+    colors: { robe: '#4b2c5e', inner: '#e9d9a8' },
+    voice: { pitch: 0.82, rate: 0.96 },
+    model: { scale: 1 },
+  },
+  {
+    id: 'muneccim',
+    title: 'Müneccimbaşı',
+    epithet: 'Royal Astrologer',
+    role: 'Research, Social & Marketing',
+    duty: 'Reads the stars and the feeds; predicts trends and brings the crowds.',
+    spot: [2.4, 7.0],
+    pose: 'stand',
+    council: true,
+    eye: 1.5,
+    colors: { robe: '#1d2a55', inner: '#c9b98a' },
+    voice: { pitch: 0.9, rate: 0.78 },
+    model: { scale: 1 },
+  },
+  {
+    id: 'cellat',
+    title: 'Cellat',
+    epithet: 'Executioner',
+    role: 'QA Lead',
+    duty: 'Executes bugs, kills bad ideas, retires dead tasks. Lives in his chamber below.',
+    spot: CELLAT_HOME,
+    pose: 'stand',
+    eye: 1.86,
+    colors: { robe: '#7d1717', inner: '#2a1414' },
+    voice: { pitch: 0.45, rate: 0.8 },
+    model: { scale: 1 },
+  },
+]
+
+export const AGENT_BY_ID: Record<string, AgentDef> = Object.fromEntries(AGENTS.map((a) => [a.id, a]))

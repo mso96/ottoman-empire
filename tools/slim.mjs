@@ -1,0 +1,102 @@
+// Makes the built palace light enough to download: node tools/slim.mjs [dist]
+// Works on the built copy only. The originals in public/ stay as they are.
+// Pictures become WebP beside their old name (server/palace.mjs hands out x.webp when x.jpg is asked for),
+// models and props are packed with meshopt, which the page already knows how to open.
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { Logger, NodeIO } from '@gltf-transform/core'
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
+import { dedup, quantize, reorder, resample } from '@gltf-transform/functions'
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import sharp from 'sharp'
+
+const dist = process.argv[2] ?? 'dist'
+const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]))
+const size = () => files(dist).reduce((n, f) => n + statSync(f).size, 0)
+const before = size()
+
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready])
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
+
+for (const f of files(dist).filter((f) => /\.(glb|gltf)$/.test(f))) {
+  const doc = (await io.read(f)).setLogger(new Logger(Logger.Verbosity.ERROR))
+  // one grid for the whole figure: its clothes and body share a skeleton and must not drift apart
+  // without a skeleton the parts are moved by the page (the condemned man's head), so their places stay untouched
+  const pattern = doc.getRoot().listSkins().length ? /.*/ : /^(?!POSITION)/
+  await doc.transform(dedup(), resample(), reorder({ encoder: MeshoptEncoder }), quantize({ pattern, quantizationVolume: 'scene', quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 14, quantizeWeight: 8 }))
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
+  await io.write(f, doc)
+}
+
+for (const f of files(dist).filter((f) => /\.(jpe?g|png)$/.test(f))) {
+  // normal maps lean on exact colour, so they are packed more gently
+  const exact = /_nor_gl/.test(f)
+  const out = await sharp(f).webp({ quality: exact ? 88 : 82, smartSubsample: true, effort: 6 }).toBuffer()
+  if (out.length >= statSync(f).size) continue
+  writeFileSync(f.slice(0, -extname(f).length) + '.webp', out)
+  rmSync(f)
+}
+
+// The room's light is blurred before use: half the width lights it the same.
+for (const f of files(dist).filter((f) => f.endsWith('_2k.hdr'))) writeFileSync(f, halve(readFileSync(f)))
+
+console.log(`${(before / 1e6).toFixed(1)} MB → ${(size() / 1e6).toFixed(1)} MB`)
+
+/** A Radiance picture at half its width and height. */
+function halve(buf) {
+  let at = 0
+  const line = () => {
+    const end = buf.indexOf(10, at)
+    const s = buf.toString('latin1', at, end)
+    at = end + 1
+    return s
+  }
+  while (line() !== '') {
+    /* header */
+  }
+  const [, h, w] = line().match(/^-Y (\d+) \+X (\d+)$/).map(Number)
+  const px = new Float32Array(w * h * 3)
+  const row = new Uint8Array(w * 4)
+  for (let y = 0; y < h; y++) {
+    if (buf[at] !== 2 || buf[at + 1] !== 2) throw new Error('Unknown kind of .hdr')
+    at += 4
+    for (let c = 0; c < 4; c++)
+      for (let x = 0; x < w; ) {
+        let n = buf[at++]
+        if (n > 128) {
+          n -= 128
+          row.fill(buf[at++], c * w + x, c * w + x + n)
+        } else {
+          row.set(buf.subarray(at, at + n), c * w + x)
+          at += n
+        }
+        x += n
+      }
+    for (let x = 0; x < w; x++) {
+      const e = row[3 * w + x]
+      const k = e ? 2 ** (e - 136) : 0
+      for (let c = 0; c < 3; c++) px[(y * w + x) * 3 + c] = row[c * w + x] * k
+    }
+  }
+  const W = w / 2
+  const H = h / 2
+  const out = [Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${H} +X ${W}\n`, 'latin1')]
+  for (let y = 0; y < H; y++) {
+    const planes = Buffer.alloc(W * 4)
+    for (let x = 0; x < W; x++) {
+      const rgb = [0, 1, 2].map((c) => [0, 1].flatMap((j) => [0, 1].map((i) => px[((y * 2 + j) * w + x * 2 + i) * 3 + c])).reduce((a, b) => a + b) / 4)
+      const top = Math.max(...rgb)
+      if (top < 1e-32) continue
+      const e = Math.floor(Math.log2(top)) + 1
+      rgb.forEach((v, c) => (planes[c * W + x] = Math.min(255, v * 2 ** (8 - e))))
+      planes[3 * W + x] = e + 128
+    }
+    out.push(Buffer.from([2, 2, W >> 8, W & 255]))
+    for (let c = 0; c < 4; c++)
+      for (let x = 0; x < W; x += 128) {
+        const part = planes.subarray(c * W + x, c * W + Math.min(W, x + 128))
+        out.push(Buffer.from([part.length]), part)
+      }
+  }
+  return Buffer.concat(out)
+}

@@ -1,0 +1,497 @@
+// The real court: your own agents, seen as courtiers. Runs on this computer only, and speaks the CourtBridge HTTP
+// contract (README). Where the agents come from is a source: orcaSource.mjs or claudeSource.mjs.
+//
+// - Mimar, Müneccimbaşı, Defterdar, Kâtip and the Cellat each carry one Orca chat. The Sadrazam watches over all of them.
+// - Who carries which chat is kept in server/court.json (created on first run, yours to edit).
+// - Nothing is sent to an agent unless the Sultan writes to them, seals a ferman or says yes to the Kâtip.
+import { hideSecrets } from '../src/secrets.mjs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { findOrca, orcaSource, STOP } from './orcaSource.mjs'
+import { goldCounter } from './gold.mjs'
+
+const SEATS = ['mimar', 'muneccim', 'defterdar', 'katip', 'cellat']
+const TITLES = { sadrazam: 'Sadrazam', mimar: 'Mimar Sinan', muneccim: 'Müneccimbaşı', defterdar: 'Defterdar', katip: 'Kâtip', cellat: 'Cellat' }
+const NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' }
+const COURT_FILE = new URL('./court.json', import.meta.url)
+
+/** Express-style handler for everything under /court. */
+export function orcaCourt(from = orcaSource(), { file = COURT_FILE, pollMs = 4000, quickReplyMs = 20_000, gold = goldCounter(), ask = null } = {}) {
+  const source = typeof from === 'string' ? orcaSource(from) : from
+
+  /** seat -> id */
+  let seats = {}
+  try {
+    seats = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    /* first run */
+  }
+  let agents = [] // rows of `orca agent list`, without those sent away from the palace
+  let everyone = []
+  const talks = new Map() // session id -> { at, entries }
+  const listeners = new Set()
+  const answered = new Set() // petitions the Sultan has already answered
+  /** questions agents are holding their breath for (server/mcp.mjs): petition id -> { who, petition, give } */
+  const asks = new Map()
+  const told = new Map() // who -> when they last brought news
+  const emit = (e) => listeners.forEach((res) => res.write(`data: ${JSON.stringify(e)}\n\n`))
+
+  /** sent away by the Cellat: still in Orca, just not in the palace */
+  const away = () => seats.away ?? []
+  const carried = (seat) => agents.find((a) => a.id === seats[seat])
+  const seatOf = (id) => SEATS.find((s) => seats[s] === id)
+
+  function assign() {
+    const before = JSON.stringify(seats)
+    const live = new Set(agents.map((a) => a.id))
+    for (const s of SEATS) if (!live.has(seats[s])) delete seats[s]
+    const waiting = agents.filter((a) => !seatOf(a.id)).sort((a, b) => (b.state === 'working') - (a.state === 'working') || b.updatedAt - a.updatedAt)
+    for (const s of SEATS) if (!seats[s] && waiting.length) seats[s] = waiting.shift().id
+    if (JSON.stringify(seats) !== before) writeFileSync(file, JSON.stringify(seats, null, 2) + '\n')
+  }
+
+  async function refresh() {
+    everyone = await source.list()
+    agents = everyone.filter((a) => !away().includes(a.id))
+    assign()
+  }
+
+  async function talk(a, fresh = false) {
+    const had = talks.get(a.id)
+    if (!fresh && had?.at === a.updatedAt) return had.entries
+    const entries = await source.read(a)
+    talks.set(a.id, { at: a.updatedAt, entries })
+    return entries
+  }
+
+  const nameOf = (a) => `${NAMES[a.agent] ?? a.agent} · ${a.workspace}`
+  const asking = (a) => [...asks.values()].some((x) => x.who === a.id)
+  const status = (a) => (asking(a) ? 'waiting' : a.state === 'working' ? 'working' : ['done', 'idle'].includes(a.state) ? (Date.now() - a.updatedAt < 86_400_000 ? 'done' : 'idle') : 'waiting')
+
+  async function snapshot(seat) {
+    if (seat === 'sadrazam') return overview()
+    const a = carried(seat)
+    if (!a) {
+      const at = new Date().toISOString()
+      return { id: seat, status: 'idle', note: 'No agent yet', real: null, chat: [], report: { title: 'No agent yet', updatedAt: at, summary: `No agent stands behind me yet. Start one in ${source.label} and I will carry it.`, bullets: [] } }
+    }
+    const entries = await talk(a).catch(() => [])
+    const said = entries.findLast((e) => e.role === 'assistant')?.text ?? a.lastAssistantMessage ?? ''
+    const asked = entries.findLast((e) => e.role === 'user' && !e.text.startsWith('/'))?.text
+    const st = status(a)
+    const q = question(said)
+    return {
+      id: seat,
+      status: st,
+      note: st === 'working' ? `On it: ${clip(plain(asked ?? title(a)), 44)}` : clip(title(a), 48),
+      brief: brief(a, asked, said),
+      real: { name: nameOf(a), sessionId: a.id },
+      report: {
+        title: title(a),
+        updatedAt: new Date(a.updatedAt).toISOString(),
+        summary: (st === 'working' ? 'Still working. ' : '') + (clip(firstWords(said), 240) || 'Nothing said yet.'),
+        bullets: [asked && `You asked: ${clip(plain(asked), 140)}`, q && st !== 'working' && `Asks you: ${clip(q, 180)}`, ...points(said)].filter(Boolean).slice(0, 5),
+      },
+      chat: entries.slice(-14).map((e, i) => ({ id: `${a.id}-${a.updatedAt}-${i}`, from: e.role === 'user' ? 'sultan' : 'agent', text: clip(plain(e.text), 700), at: new Date(a.updatedAt).toISOString() })),
+    }
+  }
+
+  /** The honest answer to "bugün ne yaptınız?": what is under way, what was finished today, or nothing. */
+  function brief(a, asked, said) {
+    const days = Math.floor((Date.now() - a.updatedAt) / 86_400_000)
+    const last = clip(firstWords(said), 170)
+    if (status(a) === 'working') return `${a.workspace} üzerinde çalışıyorum. ${asked ? `Son emriniz: ${clip(plain(asked), 110)}` : ''}`.trim()
+    if (status(a) === 'waiting') return `${a.workspace} işinde sizden bir cevap bekliyorum.`
+    if (days < 1) return `${a.workspace} işinde son verdiğiniz emri bitirdim. ${last}`.trim()
+    return `${a.workspace} işinde ${days} gündür yeni bir emir almadım. ${last ? `En son: ${last}` : ''}`.trim()
+  }
+  function realm() {
+    const names = (s) => agents.filter((a) => status(a) === s).map((a) => a.workspace)
+    const [on, wait, done] = ['working', 'waiting', 'done'].map(names)
+    if (!agents.length) return 'Şu an açık ajan yok.'
+    return [`${agents.length} ajanınız var.`, on.length ? `Şu an çalışan: ${on.join(', ')}.` : 'Şu an hepsi dinleniyor.', done.length && `Son bir günde biten: ${done.join(', ')}.`, wait.length && `Cevabınızı bekleyen: ${wait.join(', ')}.`].filter(Boolean).join(' ')
+  }
+
+  /** All the Sadrazam knows, for his own mind. */
+  async function everything() {
+    const courtiers = await Promise.all(
+      SEATS.filter(carried).map(async (seat) => {
+        const s = await snapshot(seat)
+        const talked = s.chat.slice(-5).map((m) => `  ${m.from === 'sultan' ? 'Sultan' : 'Ajan'}: ${clip(m.text, 400)}`)
+        return [`${TITLES[seat]}: ${s.real.name} (${s.report.title}). ${s.brief}`, ...talked].join('\n')
+      }),
+    )
+    const rest = agents.filter((a) => !seatOf(a.id)).map((a) => `${a.workspace} (${status(a)})`)
+    return [realm(), ...courtiers, rest.length && `Saraylısı olmayan ajanlar: ${rest.join(', ')}`].filter(Boolean).join('\n\n')
+  }
+
+  function overview() {
+    const by = (s) => agents.filter((a) => status(a) === s)
+    const working = by('working')
+    const waiting = by('waiting')
+    const extra = agents.filter((a) => !seatOf(a.id))
+    const summary = agents.length
+      ? `${agents.length} agents serve you. ${working.length ? `${working.length} working now: ${working.map((a) => a.workspace).join(', ')}.` : 'All of them are at rest.'}${waiting.length ? ` ${waiting.length} waiting for your word.` : ''}`
+      : 'No agents are open.'
+    return {
+      id: 'sadrazam',
+      status: waiting.length ? 'waiting' : working.length ? 'working' : 'idle',
+      note: working.length ? `${working.length} of ${agents.length} at work` : 'All quiet',
+      brief: realm(),
+      real: null,
+      chat: [],
+      report: {
+        title: 'State of the realm',
+        updatedAt: new Date().toISOString(),
+        summary,
+        metrics: [
+          { label: 'Agents', value: String(agents.length) },
+          { label: 'Working', value: String(working.length) },
+          { label: 'Waiting', value: String(waiting.length) },
+        ],
+        bullets: [...SEATS.map((s) => carried(s) && `${TITLES[s]}: ${carried(s).workspace}, ${WORDS[status(carried(s))]}`), extra.length && `Without a courtier: ${extra.map((a) => a.workspace).join(', ')}`].filter(Boolean),
+      },
+    }
+  }
+
+  // ---------- watching for changes, only while the palace is open ----------
+  let timer = null
+  let busy = false
+  async function tick() {
+    if (busy) return
+    busy = true
+    try {
+      const before = new Map(agents.map((a) => [a.id, a]))
+      await refresh()
+      let changed = false
+      for (const seat of SEATS) {
+        const a = carried(seat)
+        const old = a && before.get(a.id)
+        if (!a || (old && old.updatedAt === a.updatedAt && old.state === a.state)) continue
+        changed = true
+        const s = await snapshot(seat)
+        emit({ type: 'snapshot', agentId: seat, snapshot: s })
+        if (!old || old.state === a.state) continue
+        if (s.status === 'waiting') emit({ type: 'notice', agentId: seat, title: `${a.workspace} waits for your word`, body: `Open it in ${source.label} to answer.` })
+        else if (old.state === 'working') {
+          emit({ type: 'notice', agentId: seat, title: `${a.workspace} is finished`, body: s.report.summary, finished: true })
+          const p = await petition(seat)
+          if (p) emit({ type: 'petition', agentId: seat, petition: p })
+        }
+      }
+      if (changed || before.size !== agents.length) emit({ type: 'snapshot', agentId: 'sadrazam', snapshot: overview() })
+    } catch {
+      /* Orca is restarting; try again on the next tick */
+    } finally {
+      busy = false
+    }
+  }
+  const watch = () => {
+    if (listeners.size && !timer) timer = setInterval(tick, pollMs)
+    if (!listeners.size && timer) timer = void clearInterval(timer) ?? null
+  }
+
+  /** Put the Sultan's words into the agent's chat, exactly as written. */
+  async function send(seat, text) {
+    const a = carried(seat)
+    if (!a) throw Object.assign(new Error(`No agent stands behind the ${TITLES[seat] ?? seat}`), { status: 409 })
+    const r = await source.send(a, text)
+    // the conversation may go on under a new id: whoever carried it still does
+    if (r.id && r.id !== a.id) {
+      seats[seat] = r.id
+      writeFileSync(file, JSON.stringify(seats, null, 2) + '\n')
+      await refresh()
+    }
+    return { a: carried(seat) ?? a, requestId: r.requestId, queued: r.queued }
+  }
+
+  const routes = {
+    async 'GET agents'() {
+      await refresh()
+      return Promise.all(['sadrazam', ...SEATS].map(snapshot))
+    },
+    async 'POST messages'(body, seat) {
+      const text = String(body.text ?? '').trim()
+      if (!text) throw Object.assign(new Error('Nothing to say'), { status: 400 })
+      const at = () => new Date().toISOString()
+      if (seat === 'sadrazam') {
+        await refresh()
+        // his own mind first; without it, or if it fails, the plain count
+        const wise = ask && (await ask(text, await everything()).catch((e) => void console.warn(`Sadrazam: ${e.message}`)))
+        if (wise) return { id: randomUUID(), from: 'agent', text: wise, at: at() }
+        const o = overview().report
+        return { id: randomUUID(), from: 'agent', text: `${o.summary} To give an order, speak to the one who carries that work.`, at: at() }
+      }
+      const { a, requestId, queued } = await send(seat, text)
+      if (queued) return { id: randomUUID(), from: 'agent', text: 'Emredersiniz. I am in the middle of something; your word is next, as soon as this is done.', at: at() }
+      const seconds = Math.max(1, Math.round(quickReplyMs / 1000))
+      const turn = requestId ? await source.wait(requestId, seconds).catch(() => null) : null
+      if (turn?.status === 'refused') throw new Error(turn.message ?? 'The agent refused the message')
+      if (turn?.status === 'done' && turn.outcome === 'success') {
+        const said = (await talk(a, true)).findLast((e) => e.role === 'assistant')?.text
+        if (said) return { id: randomUUID(), from: 'agent', text: clip(plain(said), 700), at: at() }
+      }
+      return { id: randomUUID(), from: 'agent', text: 'Emredersiniz. I am on it, and will step forward when it is done.', at: at() }
+    },
+    async 'POST fermans'(body) {
+      const { requestId } = await send(String(body.to), String(body.text ?? '').trim())
+      return { id: requestId ?? randomUUID() }
+    },
+    async 'POST divan'(body) {
+      const tr = body.tongue === 'tr'
+      await refresh()
+      const speeches = [{ agentId: 'sadrazam', line: tr ? realm() : overview().report.summary }]
+      const decisions = []
+      for (const seat of SEATS) {
+        const a = carried(seat)
+        if (!a) continue
+        const s = await snapshot(seat)
+        speeches.push({ agentId: seat, line: tr ? s.brief : `${a.workspace}. ${clip(s.report.summary, 150)}` })
+        const ask = s.report.bullets.find((b) => b.startsWith('Asks you: '))
+        if (ask) decisions.push(`${a.workspace}: ${ask.slice(10)}`)
+      }
+      return { id: randomUUID(), heldAt: new Date().toISOString(), speeches, decisions, summary: overview().report.summary }
+    },
+    /** Agents that ended on a question and still wait for the Sultan's answer. */
+    async 'GET petitions'() {
+      await refresh()
+      const ended = await Promise.all(SEATS.map((s) => (carried(s) && asking(carried(s)) ? null : petition(s))))
+      return [...[...asks.values()].map(brought), ...ended.filter(Boolean)]
+    },
+    /** The answer goes to the chat only if that very question is still open there. */
+    async 'POST petitions'(body, id) {
+      const answer = String(body.answer ?? '').trim()
+      if (!answer) throw Object.assign(new Error('Nothing to say'), { status: 400 })
+      const live = asks.get(id)
+      if (live) {
+        asks.delete(id)
+        live.give(answer)
+        await show(live.who)
+        return { id }
+      }
+      await refresh()
+      const seat = id.split('.')[0]
+      const p = SEATS.includes(seat) ? await petition(seat, true) : null
+      if (p?.id !== id) throw Object.assign(new Error('That question is no longer open'), { status: 409 })
+      answered.add(id)
+      try {
+        await send(seat, answer)
+      } catch (e) {
+        answered.delete(id)
+        throw e
+      }
+      return { id }
+    },
+  }
+
+  const subject = (a) => ({
+    sessionId: a.id,
+    name: nameOf(a),
+    agent: NAMES[a.agent] ?? a.agent,
+    workspace: a.workspace,
+    title: clip(plain(title(a)), 60),
+    seat: seatOf(a.id) ?? null,
+    status: status(a),
+    away: away().includes(a.id),
+  })
+  /**
+   * What the Cellat may do. Orca has no command that kills or deletes a chat, so:
+   * stop = tell the running turn to stop (whether it did shows in its status), remove = send it away from the palace.
+   * Chats and files are never deleted.
+   */
+  async function sentence(id, act) {
+    await refresh()
+    const a = everyone.find((x) => x.id === id)
+    if (!a) throw Object.assign(new Error('That agent is no longer open'), { status: 404 })
+    if (!['stop', 'remove', 'pardon'].includes(act)) throw Object.assign(new Error('The Cellat does not know that'), { status: 400 })
+    const told = act !== 'pardon' && a.state === 'working'
+    if (told) await source.stop(a)
+    if (act !== 'stop') {
+      seats.away = act === 'remove' ? [...new Set([...away(), id])] : away().filter((x) => x !== id)
+      writeFileSync(file, JSON.stringify(seats, null, 2) + '\n')
+      await refresh()
+      emit({ type: 'snapshot', agentId: 'sadrazam', snapshot: overview() })
+    }
+    return { told }
+  }
+
+  // ---------- agents that come by themselves (server/mcp.mjs) ----------
+  /** Who stands at the door: the agent's id here, if the palace knows it. */
+  async function visitor(body) {
+    await refresh()
+    const ids = Array.isArray(body.sessions) ? body.sessions.map(String) : []
+    const a = everyone.find((x) => ids.includes(x.id))
+    return { who: a?.id ?? null, from: a?.workspace ?? clip(plain(String(body.workspace ?? '')) || 'An agent', 60), away: !!a && away().includes(a.id) }
+  }
+  /** Without a courtier of its own, the Sadrazam speaks for it. */
+  const speaker = (who) => (who && seatOf(who)) || 'sadrazam'
+  const brought = (x) => ({ ...x.petition, agentId: speaker(x.who) })
+  async function show(who) {
+    const seat = speaker(who)
+    emit({ type: 'snapshot', agentId: seat, snapshot: await snapshot(seat) })
+    if (seat !== 'sadrazam') emit({ type: 'snapshot', agentId: 'sadrazam', snapshot: overview() })
+  }
+  const closed = () => Object.assign(new Error('the Sultan is not in the palace'), { status: 409 })
+  /** Stays open until the Sultan answers; if the agent leaves first, its question leaves with it. */
+  async function arz(body, res) {
+    const text = clip(plain(String(body.question ?? '')), 420)
+    if (!text) throw Object.assign(new Error('There is no question in it'), { status: 400 })
+    if (!listeners.size) throw closed()
+    const { who, from, away } = await visitor(body)
+    if (away) throw Object.assign(new Error('the Sultan sent this agent away'), { status: 409 })
+    if (res.destroyed) return null
+    const id = `arz.${randomUUID()}`
+    return new Promise((give) => {
+      const x = { who, give, petition: { id, from, text, context: clip(plain(String(body.context ?? '')), 300), yesNo: typeof body.yesNo === 'boolean' ? body.yesNo : isYesNo(text), at: new Date().toISOString(), live: true } }
+      asks.set(id, x)
+      res.on('close', () => {
+        if (!asks.delete(id)) return
+        emit({ type: 'withdrawn', id })
+        void show(who).catch(() => {})
+      })
+      emit({ type: 'petition', agentId: speaker(who), petition: brought(x) })
+      void show(who).catch(() => {})
+    })
+  }
+  async function news(body) {
+    const text = clip(plain(String(body.text ?? '')), 300)
+    if (!text) throw Object.assign(new Error('There is no news in it'), { status: 400 })
+    if (!listeners.size) throw closed()
+    const { who, from, away } = await visitor(body)
+    if (away) throw Object.assign(new Error('the Sultan sent this agent away'), { status: 409 })
+    if (Date.now() - (told.get(who ?? from) ?? 0) < 60_000) throw Object.assign(new Error('you brought news a moment ago'), { status: 429 })
+    told.set(who ?? from, Date.now())
+    emit({ type: 'notice', agentId: speaker(who), title: `${from} brings news`, body: text })
+    return {}
+  }
+
+  async function petition(seat, fresh = false) {
+    const a = carried(seat)
+    if (!a || !['done', 'idle'].includes(a.state) || Date.now() - a.updatedAt > PETITION_DAYS * 86_400_000) return null
+    const id = `${seat}.${a.id}.${a.updatedAt}`
+    if (answered.has(id)) return null
+    const last = (await talk(a, fresh).catch(() => [])).at(-1)
+    const q = last?.role === 'assistant' ? question(last.text) : null
+    if (!q) return null
+    return { id, agentId: seat, from: a.workspace, text: q, context: clip(leadIn(last.text), 220), yesNo: isYesNo(q), at: new Date(a.updatedAt).toISOString() }
+  }
+
+  return async function handler(req, res, next) {
+    const url = new URL(req.url, 'http://court')
+    const parts = url.pathname.split('/').filter(Boolean)
+    if (parts[0] !== 'court') return next()
+    const reply = (code, data) => {
+      res.statusCode = code
+      res.setHeader('Content-Type', 'application/json')
+      res.end(data === undefined ? '' : JSON.stringify(data))
+    }
+    // These routes can put words into your agents' chats: only this computer, only the palace's own page.
+    if (!fromPalace(req)) return reply(403, { error: 'Not from the palace' })
+    if (req.method === 'POST' && !/^application\/json/.test(req.headers['content-type'] ?? '')) return reply(415, { error: 'JSON only' })
+
+    const [, what, seat, tail] = parts
+    try {
+      if (req.method === 'GET' && what === 'events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        res.write(': open\n\n')
+        listeners.add(res)
+        watch()
+        req.on('close', () => (listeners.delete(res), watch()))
+        return
+      }
+      const body = req.method === 'POST' ? await json(req) : {}
+      if (req.method === 'GET' && what === 'agents') return reply(200, await routes['GET agents']())
+      if (req.method === 'POST' && what === 'agents' && tail === 'messages') return reply(200, await routes['POST messages'](body, decodeURIComponent(seat)))
+      if (req.method === 'POST' && what === 'fermans') return reply(200, await routes['POST fermans'](body))
+      if (req.method === 'POST' && what === 'divan') return reply(200, await routes['POST divan'](body))
+      if (req.method === 'GET' && what === 'petitions') return reply(200, await routes['GET petitions']())
+      if (req.method === 'POST' && what === 'petitions' && seat) return reply(200, await routes['POST petitions'](body, decodeURIComponent(seat)))
+      if (req.method === 'GET' && what === 'gold') return reply(200, await gold())
+      if (req.method === 'GET' && what === 'subjects') return reply(200, (await refresh(), everyone.map(subject)))
+      if (req.method === 'POST' && what === 'subjects' && seat) return reply(200, await sentence(decodeURIComponent(seat), body.do))
+      if (req.method === 'POST' && what === 'arz') {
+        const answer = await arz(body, res)
+        return answer === null ? undefined : reply(200, { answer })
+      }
+      if (req.method === 'POST' && what === 'news') return reply(200, await news(body))
+      if (what === 'ideas') return reply(204) // real agents bring petitions; the Kâtip keeps his own ideas to himself
+      reply(404, { error: 'No such door' })
+    } catch (e) {
+      reply(e.status ?? 502, { error: e.message })
+    }
+  }
+}
+
+/** Older questions than this are taken as forgotten, not as waiting. */
+const PETITION_DAYS = 3
+
+const WORDS = { working: 'working', waiting: 'waiting for you', done: 'finished today', idle: 'at rest' }
+
+/** Asked from this computer, by the palace's own page. */
+export function fromPalace(req) {
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+  const host = String(req.headers.host ?? '')
+  const okHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
+  const origin = req.headers.origin
+  return local && okHost && (!origin || origin === `http://${host}`) && req.headers['sec-fetch-site'] !== 'cross-site'
+}
+
+export function json(req) {
+  return new Promise((resolve, reject) => {
+    let s = ''
+    req.on('data', (d) => {
+      s += d
+      if (s.length > 100_000) req.destroy()
+    })
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(s || '{}'))
+      } catch {
+        reject(Object.assign(new Error('Bad JSON'), { status: 400 }))
+      }
+    })
+  })
+}
+
+// ---------- an agent's markdown, made fit to be spoken ----------
+
+
+export function plain(s = '') {
+  return hideSecrets(s)
+    .replace(/\[Image[^\]]*\]/g, ' ')
+    .replace(/@"[^"]*"/g, ' ')
+    .replace(/^\s*-{3,}\s*$/gm, ' ')
+    .replace(/<([a-z_-]+)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s*\|.*\|\s*$/gm, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+.*$/gm, ' ')
+    .replace(/^\s*(?:[-*]|\d+\.)\s+/gm, '')
+    .replace(/https?:\/\/(?:www\.)?([^\s/)]+)[^\s)]*/g, '$1')
+    .replace(/\*{1,3}|`{1,3}|(?<!\w)_{1,3}|_{1,3}(?!\w)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+export const clip = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`)
+const sentences = (s) => s.match(/[^.!?…]+(?:[.!?…]+(?=\s|$)|[.!?…](?=\S)[^.!?…]*)*[.!?…]*/g)?.map((x) => x.trim()).filter(Boolean) ?? []
+const firstWords = (s) => sentences(plain(s)).slice(0, 2).join(' ')
+/** The question the agent ended on, if it did. */
+export function question(s) {
+  const last = sentences(plain(s)).at(-1) ?? ''
+  return last.endsWith('?') && last.length < 260 ? last : null
+}
+/** Can "yes" be the whole answer? */
+export const isYesNo = (q) => !/(?<!\p{L})(yoksa|hangi\p{L}*|ne|neyi|nasıl|kim\p{L}*|kaç|nere\p{L}*|or|which|what|how|who|where|when|why)(?!\p{L})/iu.test(q)
+/** What leads up to the closing question: its own paragraph, or the one before unless that is a list or a table. */
+export function leadIn(s) {
+  const paras = s.trim().split(/\n\s*\n/)
+  const own = sentences(plain(paras.at(-1))).slice(0, -1)
+  if (own.length) return own.slice(-2).join(' ')
+  const prev = paras.at(-2) ?? ''
+  return /^\s*(?:[-*|#>]|\d+[.)]|```)/m.test(prev) ? '' : sentences(plain(prev)).slice(-2).join(' ')
+}
+const points = (s) => [...s.replace(/```[\s\S]*?```/g, '').matchAll(/^\s*(?:[-*]|\d+\.)\s+(.+)$/gm)].map((m) => clip(plain(`• ${m[1]}`).slice(2), 110)).slice(0, 3)
+/** Chat titles can be a pasted path or an attachment tag; then the workspace name says more. */
+const title = (a) => (!a.title || /^[@"/<]|^https?:/.test(a.title) ? a.workspace : a.title)
+
+export { findOrca, hideSecrets, STOP }
