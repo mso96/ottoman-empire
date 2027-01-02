@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { BLOCK, BLOCK_TOP } from '../data/chamber'
 import { SLOWMO } from '../motion'
 import { asset } from '../env'
 import { useCourt } from '../store'
-import { pbr, radial } from './textures'
+import { radial } from './textures'
 import { warrant } from './Chamber'
 
 // The condemned at the block. He carries the idea's name on the parchment nailed below him; when the axe
@@ -26,6 +26,15 @@ const LAID = (() => {
 /** world left of the block is local +x: he is turned to face the door */
 const START = { vx: 0.32, vy: 1.7, vz: 1.15 }
 
+/** A hard light over the block while it happens. It hangs in the chamber: one lamp more in the hall would cost every wall of it. */
+export function BlockLight() {
+  const spot = useRef<THREE.SpotLight>(null!)
+  useFrame((_, dt) => {
+    spot.current.intensity += ((useCourt.getState().execution ? 60 : 0) - spot.current.intensity) * Math.min(1, dt * 3)
+  })
+  return <spotLight ref={spot} position={[BLOCK[0] - 0.6, 4.1, BLOCK[1] - 1.2]} target-position={[BLOCK[0], 0.6, BLOCK[1]]} angle={0.42} penumbra={0.7} decay={1.2} distance={9} color="#ffc48a" intensity={0} />
+}
+
 export function Execution() {
   const ex = useCourt((s) => s.execution)
   const gltf = useGLTF(URL)
@@ -39,20 +48,8 @@ export function Execution() {
     const head = scene.getObjectByName('CondemnedHead')!
     return { body, head, rest: head.position.clone() }
   }, [gltf.scene])
-  // the cut to the chamber is instant, so its stone has to be on the graphics card before it
-  const gl = useThree((s) => s.gl)
-  useEffect(() => {
-    const maps = (['dungeon_wall', 'dungeon_floor', 'rough_wood'] as const).flatMap((n) => Object.values(pbr(n, 1, 1)))
-    const timer = setInterval(() => {
-      const i = maps.findIndex((t) => (t.image as HTMLImageElement | undefined)?.width)
-      if (i >= 0) gl.initTexture(maps.splice(i, 1)[0])
-      if (!maps.length) clearInterval(timer)
-    }, 200)
-    return () => clearInterval(timer)
-  }, [gl])
   const root = useRef<THREE.Group>(null!)
   const pool = useRef<THREE.Mesh>(null!)
-  const spot = useRef<THREE.SpotLight>(null!)
   const sim = useRef({ id: '', t: 0, v: new THREE.Vector3(), roll: 0 })
   const placard = useMemo(() => (ex ? warrant(ex.label, false) : null), [ex?.label]) // eslint-disable-line react-hooks/exhaustive-deps
   const blood = useMemo(() => {
@@ -68,8 +65,6 @@ export function Execution() {
   }, [])
 
   useFrame(({ clock }, rawDt) => {
-    // a hard pool of light on the block while it happens
-    spot.current.intensity += ((ex ? 60 : 0) - spot.current.intensity) * Math.min(1, rawDt * 3)
     root.current.visible = !!ex
     if (!ex) return
     const s = sim.current
@@ -145,7 +140,6 @@ export function Execution() {
 
   return (
     <>
-      <spotLight ref={spot} position={[BLOCK[0] - 0.6, 4.1, BLOCK[1] - 1.2]} target-position={[BLOCK[0], 0.6, BLOCK[1]]} angle={0.42} penumbra={0.7} decay={1.2} distance={9} color="#ffc48a" intensity={0} />
       <group ref={root} position={[BLOCK[0], 0, BLOCK[1]]} rotation={[0, Math.PI, 0]} visible={false}>
         <primitive object={body} />
         <primitive object={head} />

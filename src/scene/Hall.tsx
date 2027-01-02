@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import { useEffect, useMemo, useState } from 'react'
-import { MeshReflectorMaterial, RoundedBox } from '@react-three/drei'
+import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { env } from './env'
 import { HALL } from '../data/hall'
-import { useCourt } from '../store'
 import { M } from './materials'
 import { calligraphyBand, pbr } from './textures'
 import { arabesque, art, coffer, CRIMSON, gilding, IVORY, lattice, NIGHTBLUE } from './art'
@@ -86,25 +85,20 @@ function spandrel(width: number, bottom: number, top: number, arches: { x: numbe
   return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 })
 }
 
-function mouldingFor(x: number, pts: THREE.Vector2[], radius: number) {
+function mouldingFor(x: number, pts: THREE.Vector2[], radius: number, along = 96, round = 8) {
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(x + p.x, p.y, 0)))
-  return new THREE.TubeGeometry(curve, 96, radius, 8, false)
+  return new THREE.TubeGeometry(curve, along, radius, round, false)
 }
 
 // ---------- floor ----------
 
 function Floor() {
-  const quality = useCourt((s) => s.quality)
   const len = HALL.end - HALL.back
   const geo = useMemo(() => uvPlane(W * 2, len, 2.4).rotateX(-Math.PI / 2), [len])
   const maps = useMemo(() => pbr('marble_tiles', 1, 1), [])
   return (
     <mesh geometry={geo} position={[0, 0, (HALL.end + HALL.back) / 2]} receiveShadow>
-      {quality === 'high' ? (
-        <MeshReflectorMaterial {...maps} resolution={1024} blur={[260, 90]} mixBlur={0.9} mixStrength={1.3} depthScale={0.6} minDepthThreshold={0.4} maxDepthThreshold={1.2} roughness={0.5} metalness={0.05} color="#a8957c" mirror={0.4} />
-      ) : (
-        <meshStandardMaterial {...maps} color="#a8957c" roughness={0.4} />
-      )}
+      <meshStandardMaterial {...maps} color="#a8957c" roughness={0.4} />
     </mesh>
   )
 }
@@ -115,7 +109,7 @@ function Floor() {
 function Railing({ width, y, z = 0 }: { width: number; y: number; z?: number }) {
   const m = mats()
   const baluster = useMemo(
-    () => new THREE.LatheGeometry([[0.02, 0], [0.07, 0.04], [0.035, 0.14], [0.09, 0.3], [0.03, 0.5], [0.06, 0.66], [0.04, 0.72]].map(([r, h]) => new THREE.Vector2(r, h)), 10),
+    () => new THREE.LatheGeometry([[0.02, 0], [0.07, 0.04], [0.035, 0.14], [0.09, 0.3], [0.03, 0.5], [0.06, 0.66], [0.04, 0.72]].map(([r, h]) => new THREE.Vector2(r, h)), 7),
     [],
   )
   const items = useMemo(() => matrices(Array.from({ length: Math.floor(width / 0.24) }, (_, i) => ({ p: [-width / 2 + 0.12 + i * 0.24, y + 0.08, z] as [number, number, number] }))), [width, y, z])
@@ -156,7 +150,7 @@ function Window({ w, h, position }: { w: number; h: number; position: [number, n
     const uv = pane.attributes.uv
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + w / 2) / w, uv.getY(i) / h)
     const full = [new THREE.Vector2(-w / 2, 0), ...pts, new THREE.Vector2(w / 2, 0)]
-    return { pane, moulding: mouldingFor(0, full, 0.085) }
+    return { pane, moulding: mouldingFor(0, full, 0.085, 44, 6) }
   }, [w, h])
   return (
     <group position={position}>
@@ -355,10 +349,10 @@ function Sofa() {
           </group>
         ))}
         {/* divans */}
-        <RoundedBox args={[W * 2 - 1, 0.45, 1.3]} radius={0.12} position={[0, 0.72, 0.75]} material={m.sofa} />
-        <RoundedBox args={[W * 2 - 1, 0.6, 0.35]} radius={0.14} position={[0, 1.2, 0.25]} material={m.sofa} />
+        <RoundedBox args={[W * 2 - 1, 0.45, 1.3]} radius={0.12} smoothness={3} bevelSegments={2} position={[0, 0.72, 0.75]} material={m.sofa} />
+        <RoundedBox args={[W * 2 - 1, 0.6, 0.35]} radius={0.14} smoothness={3} bevelSegments={2} position={[0, 1.2, 0.25]} material={m.sofa} />
         {Array.from({ length: 14 }, (_, i) => (
-          <RoundedBox key={i} args={[0.75, 0.55, 0.24]} radius={0.11} position={[-12.4 + i * 1.9, 1.2, 0.56]} rotation={[-0.2, 0, 0]} material={i % 2 ? m.cushion : m.sofa} />
+          <RoundedBox key={i} args={[0.75, 0.55, 0.24]} radius={0.11} smoothness={3} bevelSegments={2} position={[-12.4 + i * 1.9, 1.2, 0.56]} rotation={[-0.2, 0, 0]} material={i % 2 ? m.cushion : m.sofa} />
         ))}
       </group>
     </group>
@@ -431,63 +425,65 @@ function Ceiling() {
   const midz = (HALL.end + HALL.back) / 2
   return (
     <group>
-      <mesh geometry={flat} material={m.ceilingShape} position={[0, TOP, 0]} />
-      {/* cove: quarter cylinders along both long walls */}
-      <mesh geometry={cove} material={m.cove} position={[W - 1.7, TOP - 1.7, midz]} rotation={[-Math.PI / 2, 0, 0]} />
-      <group position={[-W + 1.7, TOP - 1.7, midz]} scale={[-1, 1, 1]}>
-        <mesh geometry={cove} material={m.cove} rotation={[-Math.PI / 2, 0, 0]} />
-      </group>
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <mesh geometry={box(0.3, 0.3, len)} material={m.gildLong} position={[s * (W - 0.1), TOP - 1.75, midz]} />
-          <mesh geometry={box(0.3, 0.14, len)} material={m.gold} position={[s * (W - 1.7), TOP - 0.05, midz]} />
+      <Bake>
+        <mesh geometry={flat} material={m.ceilingShape} position={[0, TOP, 0]} />
+        {/* cove: quarter cylinders along both long walls */}
+        <mesh geometry={cove} material={m.cove} position={[W - 1.7, TOP - 1.7, midz]} rotation={[-Math.PI / 2, 0, 0]} />
+        <group position={[-W + 1.7, TOP - 1.7, midz]} scale={[-1, 1, 1]}>
+          <mesh geometry={cove} material={m.cove} rotation={[-Math.PI / 2, 0, 0]} />
         </group>
-      ))}
-      {/* medallions on the flat ceiling */}
-      {[-9.4, 9.4].flatMap((x) =>
-        [0, 8.8, 17.6, 24.2, 33].map((z) => (
-          <group key={`${x}:${z}`} position={[x, TOP - 0.03, z]} rotation={[Math.PI / 2, 0, 0]}>
-            <mesh material={m.shamsa2}>
-              <circleGeometry args={[1.6, 56]} />
-            </mesh>
-            <mesh material={m.gold}>
-              <torusGeometry args={[1.66, 0.08, 8, 56]} />
-            </mesh>
+        {[-1, 1].map((s) => (
+          <group key={s}>
+            <mesh geometry={box(0.3, 0.3, len)} material={m.gildLong} position={[s * (W - 0.1), TOP - 1.75, midz]} />
+            <mesh geometry={box(0.3, 0.14, len)} material={m.gold} position={[s * (W - 1.7), TOP - 0.05, midz]} />
           </group>
-        )),
-      )}
-      {/* drum, windows, calligraphy */}
-      <mesh material={m.drum} position={[cx, spring + 0.95, cz]}>
-        <cylinderGeometry args={[r, r, 1.9, 72, 1, true]} />
-      </mesh>
+        ))}
+        {/* medallions on the flat ceiling */}
+        {[-9.4, 9.4].flatMap((x) =>
+          [0, 8.8, 17.6, 24.2, 33].map((z) => (
+            <group key={`${x}:${z}`} position={[x, TOP - 0.03, z]} rotation={[Math.PI / 2, 0, 0]}>
+              <mesh material={m.shamsa2}>
+                <circleGeometry args={[1.6, 56]} />
+              </mesh>
+              <mesh material={m.gold}>
+                <torusGeometry args={[1.66, 0.08, 8, 56]} />
+              </mesh>
+            </group>
+          )),
+        )}
+        {/* drum, windows, calligraphy */}
+        <mesh material={m.drum} position={[cx, spring + 0.95, cz]}>
+          <cylinderGeometry args={[r, r, 1.9, 72, 1, true]} />
+        </mesh>
+        {windows.map((w, i) => (
+          <group key={i} position={w.p} rotation={[0, w.a + Math.PI, 0]}>
+            <Window w={0.9} h={1.5} position={[0, -0.72, 0]} />
+          </group>
+        ))}
+        {[0.02, 1.9, 2.75].map((y) => (
+          <mesh key={y} material={m.gold} position={[cx, spring + y, cz]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[r - 0.05, 0.13, 10, 96]} />
+          </mesh>
+        ))}
+        <mesh material={m.dome} position={[cx, spring + 2.75, cz]} scale={[1, 0.62, 1]}>
+          <sphereGeometry args={[r, 72, 32, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        </mesh>
+        {/* sixteen gilded ribs meeting at the crown medallion */}
+        {Array.from({ length: 16 }, (_, i) => (
+          <mesh key={i} material={m.gold} position={[cx, spring + 2.75, cz]} rotation={[0, (i / 16) * Math.PI * 2, 0]} scale={[1, 0.62, 1]}>
+            <torusGeometry args={[r - 0.05, 0.06, 6, 48, Math.PI / 2]} />
+          </mesh>
+        ))}
+        <mesh material={m.shamsa} position={[cx, spring + 2.75 + r * 0.62 * 0.93, cz]} rotation={[Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[3, 72]} />
+        </mesh>
+      </Bake>
       {script && (
         <mesh position={[cx, spring + 2.3, cz]}>
           <cylinderGeometry args={[r - 0.04, r - 0.04, 0.85, 72, 1, true]} />
           <meshStandardMaterial map={script} side={THREE.BackSide} roughness={0.35} metalness={0.3} emissive="#3a2a10" emissiveMap={script} />
         </mesh>
       )}
-      {windows.map((w, i) => (
-        <group key={i} position={w.p} rotation={[0, w.a + Math.PI, 0]}>
-          <Window w={0.9} h={1.5} position={[0, -0.72, 0]} />
-        </group>
-      ))}
-      {[0.02, 1.9, 2.75].map((y) => (
-        <mesh key={y} material={m.gold} position={[cx, spring + y, cz]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[r - 0.05, 0.13, 10, 96]} />
-        </mesh>
-      ))}
-      <mesh material={m.dome} position={[cx, spring + 2.75, cz]} scale={[1, 0.62, 1]}>
-        <sphereGeometry args={[r, 72, 32, 0, Math.PI * 2, 0, Math.PI / 2]} />
-      </mesh>
-      {/* sixteen gilded ribs meeting at the crown medallion */}
-      {Array.from({ length: 16 }, (_, i) => (
-        <mesh key={i} material={m.gold} position={[cx, spring + 2.75, cz]} rotation={[0, (i / 16) * Math.PI * 2, 0]} scale={[1, 0.62, 1]}>
-          <torusGeometry args={[r - 0.05, 0.06, 6, 48, Math.PI / 2]} />
-        </mesh>
-      ))}
-      <mesh material={m.shamsa} position={[cx, spring + 2.75 + r * 0.62 * 0.93, cz]} rotation={[Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[3, 72]} />
-      </mesh>
     </group>
   )
 }

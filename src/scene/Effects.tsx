@@ -16,7 +16,8 @@ const GRADE: Record<Mood, [number, number, number, number]> = {
 // ?nofx=ao,bloom,grain switches single effects off (for checking artifacts)
 const OFF = new Set((new URLSearchParams(location.search).get('nofx') ?? '').split(','))
 
-export function Effects() {
+/** `plain` leaves out the soft shade in the corners (ambient occlusion). */
+export function Effects({ plain }: { plain: boolean }) {
   const quality = useCourt((s) => s.quality)
   const mood = useCourt((s) => s.mood)
   const [hue, sat, bright, contrast] = GRADE[mood]
@@ -32,7 +33,7 @@ export function Effects() {
   }
   return (
     <EffectComposer multisampling={0}>
-      {OFF.has('ao') ? <></> : <N8AO aoRadius={1.2} distanceFalloff={1} intensity={2.2} quality="medium" halfRes />}
+      {plain || OFF.has('ao') ? <></> : <N8AO aoRadius={1.2} distanceFalloff={1} intensity={2.2} quality="medium" halfRes />}
       {OFF.has('bloom') ? <></> : <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.4} radius={0.6} />}
       <HueSaturation hue={hue} saturation={sat} />
       <BrightnessContrast brightness={bright} contrast={contrast} />

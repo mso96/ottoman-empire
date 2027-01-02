@@ -1,92 +1,23 @@
 {
   "asset": {
-    "generator": "Khronos glTF Blender I/O v1.6.16",
-    "version": "2.0"
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0",
+    "extras": {
+      "lightened": 1
+    }
   },
-  "scene": 0,
-  "scenes": [
-    {
-      "name": "Scene",
-      "nodes": [
-        0
-      ]
-    }
-  ],
-  "nodes": [
-    {
-      "mesh": 0,
-      "name": "antique_ceramic_vase_01"
-    }
-  ],
-  "materials": [
-    {
-      "doubleSided": true,
-      "name": "antique_ceramic_vase_01",
-      "normalTexture": {
-        "index": 0
-      },
-      "pbrMetallicRoughness": {
-        "baseColorTexture": {
-          "index": 1
-        },
-        "metallicRoughnessTexture": {
-          "index": 2
-        }
-      }
-    }
-  ],
-  "meshes": [
-    {
-      "name": "Cylinder.006",
-      "primitives": [
-        {
-          "attributes": {
-            "POSITION": 0,
-            "NORMAL": 1,
-            "TEXCOORD_0": 2
-          },
-          "indices": 3,
-          "material": 0
-        }
-      ]
-    }
-  ],
-  "textures": [
-    {
-      "sampler": 0,
-      "source": 0
-    },
-    {
-      "sampler": 0,
-      "source": 1
-    },
-    {
-      "sampler": 0,
-      "source": 2
-    }
-  ],
-  "images": [
-    {
-      "mimeType": "image/jpeg",
-      "name": "antique_ceramic_vase_01_nor_gl",
-      "uri": "textures/antique_ceramic_vase_01_nor_gl_2k.jpg"
-    },
-    {
-      "mimeType": "image/jpeg",
-      "name": "antique_ceramic_vase_01_diff",
-      "uri": "textures/antique_ceramic_vase_01_diff_2k.jpg"
-    },
-    {
-      "mimeType": "image/jpeg",
-      "name": "antique_ceramic_vase_01_metal-antique_ceramic_vase_01_rough",
-      "uri": "textures/antique_ceramic_vase_01_arm_2k.jpg"
-    }
-  ],
   "accessors": [
     {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 17076,
       "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
       "componentType": 5126,
-      "count": 5024,
+      "count": 3088,
       "max": [
         0.12751497328281403,
         0.4394349753856659,
@@ -97,59 +28,131 @@
         -0.00011807833652710542,
         -0.12751497328281403
       ],
-      "type": "VEC3"
-    },
-    {
       "bufferView": 1,
-      "componentType": 5126,
-      "count": 5024,
-      "type": "VEC3"
+      "byteOffset": 0
     },
     {
-      "bufferView": 2,
+      "type": "VEC3",
       "componentType": 5126,
-      "count": 5024,
-      "type": "VEC2"
+      "count": 3088,
+      "bufferView": 1,
+      "byteOffset": 12
     },
     {
-      "bufferView": 3,
-      "componentType": 5123,
-      "count": 28224,
-      "type": "SCALAR"
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 3088,
+      "bufferView": 1,
+      "byteOffset": 24
     }
   ],
   "bufferViews": [
     {
       "buffer": 0,
-      "byteLength": 60288,
-      "byteOffset": 0
+      "byteOffset": 0,
+      "byteLength": 34152,
+      "target": 34963
     },
     {
       "buffer": 0,
-      "byteLength": 60288,
-      "byteOffset": 60288
-    },
-    {
-      "buffer": 0,
-      "byteLength": 40192,
-      "byteOffset": 120576
-    },
-    {
-      "buffer": 0,
-      "byteLength": 56448,
-      "byteOffset": 160768
+      "byteOffset": 34152,
+      "byteLength": 98816,
+      "byteStride": 32,
+      "target": 34962
     }
   ],
   "samplers": [
     {
       "magFilter": 9729,
-      "minFilter": 9987
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    }
+  ],
+  "images": [
+    {
+      "name": "antique_ceramic_vase_01_nor_gl",
+      "mimeType": "image/jpeg",
+      "uri": "textures/antique_ceramic_vase_01_nor_gl_2k.jpg"
+    },
+    {
+      "name": "antique_ceramic_vase_01_diff",
+      "mimeType": "image/jpeg",
+      "uri": "textures/antique_ceramic_vase_01_diff_2k.jpg"
+    },
+    {
+      "name": "antique_ceramic_vase_01_metal-antique_ceramic_vase_01_rough",
+      "mimeType": "image/jpeg",
+      "uri": "textures/antique_ceramic_vase_01_arm_2k.jpg"
     }
   ],
   "buffers": [
     {
-      "byteLength": 217216,
-      "uri": "antique_ceramic_vase_01.bin"
+      "uri": "antique_ceramic_vase_01.bin",
+      "byteLength": 132968
     }
-  ]
+  ],
+  "materials": [
+    {
+      "name": "antique_ceramic_vase_01",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 2
+        }
+      },
+      "normalTexture": {
+        "index": 1
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Cylinder.006",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+            "NORMAL": 2,
+            "TEXCOORD_0": 3
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "antique_ceramic_vase_01",
+      "mesh": 0
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "scene": 0
 }

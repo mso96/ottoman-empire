@@ -1,11 +1,9 @@
 import * as THREE from 'three'
-import { asset } from '../env'
+import { picture } from './picture'
 import { bloom, canvas, petal, rng, scroll } from './art'
 
 // Chased gold over an enamel ground, the way the Topkapı thrones are worked: one drawing gives the
 // colour, the relief (as a normal map) and what is metal and what is enamel.
-
-const loader = new THREE.TextureLoader()
 
 function grey(c: HTMLCanvasElement) {
   const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
@@ -103,14 +101,7 @@ export function chased(ground: string, seed = 3, perMetre = 1.6) {
 
 /** Woven velvet from the Met's Ottoman pieces, with real gold thread (UVs in metres). */
 export function brocade(name: 'throne_crimson' | 'throne_blue', w: number, h: number) {
-  const tex = (file: string, colour = false) => {
-    const t = loader.load(asset(`/art/${file}`))
-    t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.repeat.set(1 / w, 1 / h)
-    t.anisotropy = 8
-    if (colour) t.colorSpace = THREE.SRGBColorSpace
-    return t
-  }
+  const tex = (file: string, colour = false) => picture(`/art/${file}`, 1 / w, 1 / h, { colour, fine: 8 })
   const orm = tex(`${name}_orm.png`)
   return new THREE.MeshPhysicalMaterial({
     map: tex(`${name}.jpg`, true),

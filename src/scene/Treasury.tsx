@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { useMemo } from 'react'
-import { MeshReflectorMaterial, RoundedBox, useGLTF } from '@react-three/drei'
+import { RoundedBox, useGLTF } from '@react-three/drei'
 import { asset } from '../env'
 import { useCourt } from '../store'
 import { summon } from '../controller'
@@ -10,6 +10,7 @@ import { arabesque, art, CRIMSON, IVORY, NIGHTBLUE } from './art'
 import { uvPlane } from './geom'
 import { Instanced } from './Instanced'
 import { Bake } from './Bake'
+import { Unlit } from './Furnishings'
 import { Door } from './Door'
 import { Prop } from './Ornaments'
 import { HEAPS, VITRINES, TREASURY as T } from '../data/treasury'
@@ -22,6 +23,7 @@ const SPRING = 3.6
 const RISE = 0.55 // vault height as a share of its radius
 const RIBS = [-4, -0.5, 3, 6.5, 10]
 const BAYS = [-2.25, 1.25, 4.75, 8.25]
+const LAMPS = [-1, 3, 7]
 const CENTRE_Z = (T.back + T.front) / 2
 const LENGTH = T.front - T.back
 
@@ -118,7 +120,7 @@ function Chest({ m, at, rot }: { m: Mats; at: [number, number, number]; rot: num
         <primitive object={object} />
       </group>
       <group position={[0, 0.42, 0]} scale={[1.45, 1, 0.75]}>
-        <Heap m={m} x={0} z={0} radius={0.36} height={0.24} seed={Math.round(rot * 10) + 20} />
+        <Heap m={m} x={0} z={0} radius={0.36} height={0.24} seed={Math.round(Math.abs(rot) * 10) + 20} />
       </group>
     </group>
   )
@@ -303,7 +305,7 @@ const SHELF_ITEMS = [
   ['brass_vase_03', 0.46],
 ] as const
 
-/** The brass and gold on a niche's three shelves. Kept out of Bake: these models load late. */
+/** The brass and gold on a niche's three shelves. */
 function Shelves({ seed }: { seed: number }) {
   return (
     <group>
@@ -331,56 +333,57 @@ function Ledger({ m }: { m: Mats }) {
       onPointerOver={() => (document.body.style.cursor = 'pointer')}
       onPointerOut={() => (document.body.style.cursor = '')}
     >
-      <RoundedBox args={[1.5, 0.1, 0.8]} radius={0.03} material={M.wood()} position={[0, 0.82, 0]} castShadow />
-      <mesh material={M.gold()} position={[0, 0.76, 0]}>
-        <boxGeometry args={[1.42, 0.035, 0.74]} />
-      </mesh>
-      {[-0.66, 0.66].flatMap((x) =>
-        [-0.3, 0.3].map((z) => (
-          <mesh key={`${x}${z}`} material={M.wood()} position={[x, 0.39, z]}>
-            <cylinderGeometry args={[0.05, 0.035, 0.78, 10]} />
-          </mesh>
-        )),
-      )}
-      {[-1, 1].map((s) => (
-        <group key={s} position={[-0.22 + s * 0.17, 0.9, 0]} rotation={[0, 0, s * 0.09]}>
-          <mesh material={m.velvet} position={[0, -0.018, 0]}>
-            <boxGeometry args={[0.35, 0.02, 0.48]} />
-          </mesh>
-          <mesh material={m.plume}>
-            <boxGeometry args={[0.32, 0.03, 0.45]} />
-          </mesh>
-        </group>
-      ))}
-      {/* scales */}
-      <group position={[0.45, 0.87, -0.05]}>
-        <mesh material={M.brass()} position={[0, 0.28, 0]}>
-          <cylinderGeometry args={[0.018, 0.06, 0.56, 10]} />
+      <Bake>
+        <RoundedBox args={[1.5, 0.1, 0.8]} radius={0.03} material={M.wood()} position={[0, 0.82, 0]} castShadow />
+        <mesh material={M.gold()} position={[0, 0.76, 0]}>
+          <boxGeometry args={[1.42, 0.035, 0.74]} />
         </mesh>
-        <mesh material={M.brass()} position={[0, 0.55, 0]} rotation={[0, 0, 0.1]}>
-          <boxGeometry args={[0.56, 0.02, 0.02]} />
-        </mesh>
+        {[-0.66, 0.66].flatMap((x) =>
+          [-0.3, 0.3].map((z) => (
+            <mesh key={`${x}${z}`} material={M.wood()} position={[x, 0.39, z]}>
+              <cylinderGeometry args={[0.05, 0.035, 0.78, 10]} />
+            </mesh>
+          )),
+        )}
         {[-1, 1].map((s) => (
-          <group key={s} position={[s * 0.27, 0.55 + s * 0.027, 0]}>
-            <mesh material={M.brass()} position={[0, -0.13, 0]}>
-              <cylinderGeometry args={[0.004, 0.004, 0.26, 4]} />
+          <group key={s} position={[-0.22 + s * 0.17, 0.9, 0]} rotation={[0, 0, s * 0.09]}>
+            <mesh material={m.velvet} position={[0, -0.018, 0]}>
+              <boxGeometry args={[0.35, 0.02, 0.48]} />
             </mesh>
-            <mesh material={M.brass()} position={[0, -0.27, 0]}>
-              <cylinderGeometry args={[0.11, 0.07, 0.035, 20]} />
+            <mesh material={m.plume}>
+              <boxGeometry args={[0.32, 0.03, 0.45]} />
             </mesh>
-            <group position={[0, -0.25, 0]}>
-              <Heap m={m} x={0} z={0} radius={0.09} height={0.06} seed={s + 5} />
-            </group>
           </group>
         ))}
-      </group>
+        {/* scales */}
+        <group position={[0.45, 0.87, -0.05]}>
+          <mesh material={M.brass()} position={[0, 0.28, 0]}>
+            <cylinderGeometry args={[0.018, 0.06, 0.56, 10]} />
+          </mesh>
+          <mesh material={M.brass()} position={[0, 0.55, 0]} rotation={[0, 0, 0.1]}>
+            <boxGeometry args={[0.56, 0.02, 0.02]} />
+          </mesh>
+          {[-1, 1].map((s) => (
+            <group key={s} position={[s * 0.27, 0.55 + s * 0.027, 0]}>
+              <mesh material={M.brass()} position={[0, -0.13, 0]}>
+                <cylinderGeometry args={[0.004, 0.004, 0.26, 4]} />
+              </mesh>
+              <mesh material={M.brass()} position={[0, -0.27, 0]}>
+                <cylinderGeometry args={[0.11, 0.07, 0.035, 20]} />
+              </mesh>
+              <group position={[0, -0.25, 0]}>
+                <Heap m={m} x={0} z={0} radius={0.09} height={0.06} seed={s + 5} />
+              </group>
+            </group>
+          ))}
+        </group>
+      </Bake>
     </group>
   )
 }
 
 export function Treasury() {
   const m = useMats()
-  const quality = useCourt((s) => s.quality)
   const floor = useMemo(() => uvPlane(R * 2, LENGTH, 2).rotateX(-Math.PI / 2), [])
   const maps = useMemo(() => pbr('marble_tiles', 1, 1), [])
   const lunette = useMemo(() => {
@@ -395,11 +398,7 @@ export function Treasury() {
   return (
     <group>
       <mesh geometry={floor} position={[0, 0, CENTRE_Z]} receiveShadow>
-        {quality === 'high' ? (
-          <MeshReflectorMaterial {...maps} resolution={512} blur={[200, 80]} mixBlur={0.9} mixStrength={1} roughness={0.55} color="#a8957c" mirror={0.3} />
-        ) : (
-          <meshStandardMaterial {...maps} color="#a8957c" roughness={0.4} />
-        )}
+        <meshStandardMaterial {...maps} color="#96856e" roughness={0.55} />
       </mesh>
       <mesh material={m.rug} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 3]}>
         <planeGeometry args={[3.2, 11]} />
@@ -413,106 +412,107 @@ export function Treasury() {
             </group>
           )),
         )}
-      </Bake>
-      {sides.map(([x, turn], side) =>
-        BAYS.map((z, i) => (
-          <group key={`${x}${z}`} position={[x, 0, z]} rotation={[0, turn, 0]}>
-            <Shelves seed={side * 4 + i} />
-          </group>
-        )),
-      )}
-
-      {/* end walls, each with a lunette and a medallion */}
-      {([[T.back, 0], [T.front, Math.PI]] as const).map(([z, turn]) => (
-        <group key={z} position={[0, 0, z]} rotation={[0, turn, 0]}>
-          <mesh material={m.wall} position={[0, SPRING / 2, 0]}>
-            <planeGeometry args={[R * 2, SPRING]} />
-          </mesh>
-          <mesh geometry={lunette} material={m.lunette} position={[0, SPRING, 0]} />
-          <mesh material={m.inscription} position={[0, SPRING - 0.2, 0.02]}>
-            <planeGeometry args={[R * 2, 0.36]} />
-          </mesh>
-          <mesh material={M.gold()} position={[0, SPRING, 0.08]}>
-            <boxGeometry args={[R * 2, 0.09, 0.16]} />
-          </mesh>
-          {turn !== 0 && (
-            <>
-              <mesh material={m.shamsa} position={[0, 2.25, 0.03]}>
-                <circleGeometry args={[1.05, 56]} />
-              </mesh>
-              <mesh material={M.gold()} position={[0, 2.25, 0.04]}>
-                <torusGeometry args={[1.08, 0.06, 8, 72]} />
-              </mesh>
-              {[-3.2, 3.2].map((x) => (
-                <mesh key={x} material={m.panel} position={[x, 1.8, 0.02]}>
-                  <planeGeometry args={[2.4, 2.6]} />
-                </mesh>
-              ))}
-            </>
-          )}
-        </group>
-      ))}
-      <Door to="hall" position={[0, 0, T.back + 0.08]} rotation={0} />
-
-      {/* barrel vault and its gilded arches on pilasters */}
-      <mesh material={m.vault} position={[0, SPRING, CENTRE_Z]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, RISE]}>
-        <cylinderGeometry args={[R, R, LENGTH, 64, 1, true, Math.PI / 2, Math.PI]} />
-      </mesh>
-      {RIBS.map((z) => (
-        <group key={z} position={[0, 0, z]}>
-          <mesh material={M.gold()} position={[0, SPRING, 0]} scale={[1, RISE, 1]}>
-            <torusGeometry args={[R - 0.04, 0.12, 10, 64, Math.PI]} />
-          </mesh>
-          {[-R + 0.14, R - 0.14].map((x) => (
-            <group key={x} position={[x, 0, 0]}>
-              <mesh material={M.darkMarble()} position={[0, SPRING / 2, 0]}>
-                <cylinderGeometry args={[0.14, 0.17, SPRING, 20]} />
-              </mesh>
-              {[0.12, SPRING - 0.12].map((y) => (
-                <mesh key={y} material={M.gold()} position={[0, y, 0]}>
-                  <cylinderGeometry args={[0.22, 0.22, 0.24, 20]} />
-                </mesh>
-              ))}
+        {sides.map(([x, turn], side) =>
+          BAYS.map((z, i) => (
+            <group key={`${x}${z}`} position={[x, 0, z]} rotation={[0, turn, 0]}>
+              <Shelves seed={side * 4 + i} />
             </group>
-          ))}
-        </group>
-      ))}
+          )),
+        )}
 
-      {/* lamps down the spine of the vault */}
-      {[-1, 3, 7].map((z) => (
-        <group key={z} position={[0, 4.4, z]}>
-          <mesh material={M.brass()} position={[0, 0.85, 0]}>
-            <cylinderGeometry args={[0.012, 0.012, 1.7, 6]} />
-          </mesh>
-          <mesh material={M.brass()} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.45, 0.025, 8, 40]} />
-          </mesh>
-          {Array.from({ length: 8 }, (_, i) => (
-            <mesh key={i} material={lampGlass} position={[Math.cos((i / 8) * Math.PI * 2) * 0.45, 0.08, Math.sin((i / 8) * Math.PI * 2) * 0.45]} scale={[1, 1.6, 1]}>
-              <sphereGeometry args={[0.045, 10, 8]} />
+        {/* end walls, each with a lunette and a medallion */}
+        {([[T.back, 0], [T.front, Math.PI]] as const).map(([z, turn]) => (
+          <group key={z} position={[0, 0, z]} rotation={[0, turn, 0]}>
+            <mesh material={m.wall} position={[0, SPRING / 2, 0]}>
+              <planeGeometry args={[R * 2, SPRING]} />
             </mesh>
-          ))}
-          <pointLight position={[0, -0.3, 0]} color="#ffc98a" intensity={17} distance={11} decay={1.4} />
-        </group>
-      ))}
+            <mesh geometry={lunette} material={m.lunette} position={[0, SPRING, 0]} />
+            <mesh material={m.inscription} position={[0, SPRING - 0.2, 0.02]}>
+              <planeGeometry args={[R * 2, 0.36]} />
+            </mesh>
+            <mesh material={M.gold()} position={[0, SPRING, 0.08]}>
+              <boxGeometry args={[R * 2, 0.09, 0.16]} />
+            </mesh>
+            {turn !== 0 && (
+              <>
+                <mesh material={m.shamsa} position={[0, 2.25, 0.03]}>
+                  <circleGeometry args={[1.05, 56]} />
+                </mesh>
+                <mesh material={M.gold()} position={[0, 2.25, 0.04]}>
+                  <torusGeometry args={[1.08, 0.06, 8, 72]} />
+                </mesh>
+                {[-3.2, 3.2].map((x) => (
+                  <mesh key={x} material={m.panel} position={[x, 1.8, 0.02]}>
+                    <planeGeometry args={[2.4, 2.6]} />
+                  </mesh>
+                ))}
+              </>
+            )}
+          </group>
+        ))}
+        {/* barrel vault and its gilded arches on pilasters */}
+        <mesh material={m.vault} position={[0, SPRING, CENTRE_Z]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, RISE]}>
+          <cylinderGeometry args={[R, R, LENGTH, 64, 1, true, Math.PI / 2, Math.PI]} />
+        </mesh>
+        {RIBS.map((z) => (
+          <group key={z} position={[0, 0, z]}>
+            <mesh material={M.gold()} position={[0, SPRING, 0]} scale={[1, RISE, 1]}>
+              <torusGeometry args={[R - 0.04, 0.12, 10, 64, Math.PI]} />
+            </mesh>
+            {[-R + 0.14, R - 0.14].map((x) => (
+              <group key={x} position={[x, 0, 0]}>
+                <mesh material={M.darkMarble()} position={[0, SPRING / 2, 0]}>
+                  <cylinderGeometry args={[0.14, 0.17, SPRING, 20]} />
+                </mesh>
+                {[0.12, SPRING - 0.12].map((y) => (
+                  <mesh key={y} material={M.gold()} position={[0, y, 0]}>
+                    <cylinderGeometry args={[0.22, 0.22, 0.24, 20]} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+          </group>
+        ))}
 
-      {VITRINES.map(([x, z], i) => (
-        <Vitrine key={i} m={m} x={x} z={z}>
-          {i === 0 ? <GreatDiamond m={m} /> : i === 1 ? <EmeraldDagger m={m} /> : <Aigrette m={m} />}
-        </Vitrine>
-      ))}
+        {/* lamps down the spine of the vault */}
+        {LAMPS.map((z) => (
+          <group key={z} position={[0, 4.4, z]}>
+            <mesh material={M.brass()} position={[0, 0.85, 0]}>
+              <cylinderGeometry args={[0.012, 0.012, 1.7, 6]} />
+            </mesh>
+            <mesh material={M.brass()} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.45, 0.025, 8, 40]} />
+            </mesh>
+            {Array.from({ length: 8 }, (_, i) => (
+              <mesh key={i} material={lampGlass} position={[Math.cos((i / 8) * Math.PI * 2) * 0.45, 0.08, Math.sin((i / 8) * Math.PI * 2) * 0.45]} scale={[1, 1.6, 1]}>
+                <sphereGeometry args={[0.045, 10, 8]} />
+              </mesh>
+            ))}
+          </group>
+        ))}
 
-      {HEAPS.map(([x, z, radius, height], i) => (
-        <Heap key={i} m={m} x={x} z={z} radius={radius} height={height} seed={i + 1} />
-      ))}
-      <Chest m={m} at={[-3.5, 0, 6.3]} rot={2.2} />
-      <Chest m={m} at={[3.5, 0, 6.6]} rot={-2.3} />
-      <Chest m={m} at={[1.7, 0, 8.9]} rot={Math.PI + 0.2} />
-      <Chest m={m} at={[-3.9, 0, 1.3]} rot={Math.PI / 2} />
-      {[-2.2, 2.2].map((x) => (
-        <Prop key={x} name="brass_candleholders" height={1.1} at={[x, 0, 9.2]} />
-      ))}
+        {VITRINES.map(([x, z], i) => (
+          <Vitrine key={i} m={m} x={x} z={z}>
+            {i === 0 ? <GreatDiamond m={m} /> : i === 1 ? <EmeraldDagger m={m} /> : <Aigrette m={m} />}
+          </Vitrine>
+        ))}
 
+        {HEAPS.map(([x, z, radius, height], i) => (
+          <Heap key={i} m={m} x={x} z={z} radius={radius} height={height} seed={i + 1} />
+        ))}
+        <Chest m={m} at={[-3.5, 0, 6.3]} rot={2.2} />
+        <Chest m={m} at={[3.5, 0, 6.6]} rot={-2.3} />
+        <Chest m={m} at={[1.7, 0, 8.9]} rot={Math.PI + 0.2} />
+        <Chest m={m} at={[-3.9, 0, 1.3]} rot={Math.PI / 2} />
+        {[-2.2, 2.2].map((x) => (
+          <Prop key={x} name="brass_candleholders" height={1.1} at={[x, 0, 9.2]} />
+        ))}
+      </Bake>
+      {LAMPS.map((z) => (
+        <pointLight key={z} position={[0, 4.1, z]} color="#ffc98a" intensity={17} distance={11} decay={1.4} />
+      ))}
+      <Unlit lit={LAMPS.length} />
+      <Door to="hall" position={[0, 0, T.back + 0.08]} rotation={0} />
       <Ledger m={m} />
     </group>
   )

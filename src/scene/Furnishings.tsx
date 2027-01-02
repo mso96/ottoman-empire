@@ -4,8 +4,9 @@ import { useFrame } from '@react-three/fiber'
 import { FOUNTAIN, HALL } from '../data/hall'
 import { useCourt } from '../store'
 import { M } from './materials'
-import { softSprite } from './textures'
 import { uvBox } from './geom'
+import { Bake } from './Bake'
+import { Smoke } from './Smoke'
 import { env } from './env'
 import { Throne } from './Throne'
 
@@ -17,27 +18,36 @@ const lathe = (pts: [number, number][], seg = 32) =>
 
 // ---------- carpets & cushions ----------
 
+/** x, y, z and how bright */
+const LAMPS: [number, number, number, number][] = [
+  [HALL.dome.cx, 6.6, HALL.dome.cz, 90],
+  [-9.2, 6.6, 6.5, 30],
+  [9.2, 6.6, 6.5, 30],
+  [-9.2, 6.6, 19.5, 30],
+  [9.2, 6.6, 19.5, 30],
+  [0, 6, HALL.front + 6, 45],
+  [-4.5, 3.6, 0.8, 9],
+  [4.5, 3.6, 0.8, 9],
+]
+
+/** Lamps that are out, for a room with fewer than the hall. Shaders are made for a number of lamps: with as many in every
+ *  room, the hall's serve them all and nothing stops at the door. */
+export function Unlit({ lit }: { lit: number }) {
+  const quality = useCourt((s) => s.quality)
+  return quality === 'low' ? null : LAMPS.slice(lit).map((_, i) => <pointLight key={i} intensity={0} />)
+}
+
 /** Warm point lights that wake up at dusk (no shadows, cheap). */
 function LampLights() {
   const quality = useCourt((s) => s.quality)
   const refs = useRef<THREE.PointLight[]>([])
-  const spots: [number, number, number, number][] = [
-    [HALL.dome.cx, 6.6, HALL.dome.cz, 90],
-    [-9.2, 6.6, 6.5, 30],
-    [9.2, 6.6, 6.5, 30],
-    [-9.2, 6.6, 19.5, 30],
-    [9.2, 6.6, 19.5, 30],
-    [0, 6, HALL.front + 6, 45],
-    [-4.5, 3.6, 0.8, 9],
-    [4.5, 3.6, 0.8, 9],
-  ]
   useFrame(({ clock }) => {
     const flicker = 1 + Math.sin(clock.elapsedTime * 9) * 0.03 + Math.sin(clock.elapsedTime * 23) * 0.02
     refs.current.forEach((l, i) => {
-      if (l) l.intensity = spots[i][3] * (0.25 + env.night * 0.9) * flicker
+      if (l) l.intensity = LAMPS[i][3] * (0.25 + env.night * 0.9) * flicker
     })
   })
-  const list = quality === 'low' ? spots.slice(0, 1) : spots
+  const list = quality === 'low' ? LAMPS.slice(0, 1) : LAMPS
   return (
     <>
       {list.map(([x, y, z], i) => (
@@ -49,7 +59,6 @@ function LampLights() {
 
 // ---------- incense ----------
 
-const SMOKE_TEX = softSprite()
 function Censer({ at }: { at: [number, number, number] }) {
   const g = useMemo(
     () =>
@@ -68,34 +77,10 @@ function Censer({ at }: { at: [number, number, number] }) {
       ]),
     [],
   )
-  const N = 22
-  const puffs = useRef<THREE.Sprite[]>([])
-  const seeds = useMemo(() => Array.from({ length: N }, (_, i) => ({ t: i / N, a: Math.random() * 6, s: 0.6 + Math.random() * 0.6 })), [])
-  const mats = useMemo(
-    () => Array.from({ length: N }, () => new THREE.SpriteMaterial({ map: SMOKE_TEX, color: '#e9ddd0', transparent: true, depthWrite: false, opacity: 0 })),
-    [],
-  )
-  useFrame(({ clock }, dt) => {
-    const t0 = clock.elapsedTime
-    seeds.forEach((sd, i) => {
-      sd.t = (sd.t + dt * 0.07 * sd.s) % 1
-      const p = puffs.current[i]
-      if (!p) return
-      const t = sd.t
-      const curl = Math.sin(t0 * 0.6 + sd.a + t * 6) * t * 0.45
-      p.position.set(curl, 1.0 + t * 3.4, Math.cos(t0 * 0.5 + sd.a + t * 5) * t * 0.3)
-      const sc = 0.18 + t * 1.3
-      p.scale.set(sc, sc, sc)
-      mats[i].opacity = Math.sin(t * Math.PI) * 0.22
-      mats[i].rotation = sd.a + t * 2
-    })
-  })
   return (
     <group position={at}>
       <mesh geometry={g} material={M.brass()} castShadow />
-      {seeds.map((_, i) => (
-        <sprite key={i} ref={(s) => void (puffs.current[i] = s!)} material={mats[i]} />
-      ))}
+      <Smoke />
     </group>
   )
 }
@@ -154,12 +139,14 @@ function Selsebil() {
   const sits = useCourt((s) => !s.opening)
   return (
     <group position={[fx, 0, fz]} visible={sits}>
-      <mesh geometry={g.panel} material={M.marble()} position={[0.1, 2.3, 0]} castShadow receiveShadow />
-      <mesh geometry={g.frame} material={M.gold()} position={[0.12, 4.65, 0]} />
-      {bowls.map(([y, z], i) => (
-        <mesh key={i} geometry={g.bowl} material={M.marble()} position={[0.3, y, z]} castShadow />
-      ))}
-      <mesh geometry={g.basin} material={M.darkMarble()} position={[0.75, 0.3, 0]} castShadow receiveShadow />
+      <Bake>
+        <mesh geometry={g.panel} material={M.marble()} position={[0.1, 2.3, 0]} castShadow receiveShadow />
+        <mesh geometry={g.frame} material={M.gold()} position={[0.12, 4.65, 0]} />
+        {bowls.map(([y, z], i) => (
+          <mesh key={i} geometry={g.bowl} material={M.marble()} position={[0.3, y, z]} castShadow />
+        ))}
+        <mesh geometry={g.basin} material={M.darkMarble()} position={[0.75, 0.3, 0]} castShadow receiveShadow />
+      </Bake>
       <mesh geometry={g.water} material={M.water()} rotation={[-Math.PI / 2, 0, 0]} position={[0.75, 0.56, 0]} />
       <points geometry={state.geo} frustumCulled={false}>
         <pointsMaterial color="#d8f0f2" size={0.025} transparent opacity={0.85} depthWrite={false} />

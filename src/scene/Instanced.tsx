@@ -26,7 +26,6 @@ export function Instanced({
       args={[geometry, material, items.length]}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
-      frustumCulled={false}
     />
   )
 }

@@ -75,7 +75,7 @@ Texts stand in the code as pairs, `t('Türkçe', 'English')` (`src/lang.ts`), an
 npm install
 npm run dev        # with Orca: your chats; ?mock: a made-up court
 npm run build      # typecheck + production build
-npm pack           # the package: builds, then tools/slim.mjs packs dist/ (130 MB to 56); public/ is not touched
+npm pack           # the package: builds, then tools/slim.mjs packs dist/ (78 MB to 39); public/ is not touched
 ```
 
 ## Playing
@@ -157,7 +157,7 @@ Faces: morph targets named `jawOpen`, `mouthOpen` or `viseme_aa` (Ready Player M
 
 `npm run demo` builds what stands at the address above: GitHub empires, and a made-up court for who writes no name. Its lines are recorded beforehand (`demo/voices`, made with `tools/record-demo.mjs`); it needs no server and no keys. A push to `main` puts it online (`Dockerfile`, `tools/site.conf`); its address is in `.env.demo`.
 
-A first visit loads about 20 MB, nearly all of it models, textures and voices. So that many visitors cost nothing, `npm run files` puts those on Cloudflare Pages, where traffic is free, and writes their address into `.env.demo` (`npx wrangler login` once; `FILES_PROJECT` for another name). Run it again when `public/` or `demo/voices` change: until then the build says so and the page sends its own copies, as it does for a visitor who cannot reach Cloudflare. While working on it: `npx vite --mode demo`.
+A first visit loads about 27 MB, on a phone 16, nearly all of it models and textures. The start screen offers the other way too: *Install with npx*, and this page on GitHub. So that many visitors cost nothing, `npm run files` puts those on Cloudflare Pages, where traffic is free, and writes their address into `.env.demo` (`npx wrangler login` once; `FILES_PROJECT` for another name). Run it again when `public/` or `demo/voices` change: until then the build says so and the page sends its own copies, as it does for a visitor who cannot reach Cloudflare. While working on it: `npx vite --mode demo`.
 
 ## Not built yet
 

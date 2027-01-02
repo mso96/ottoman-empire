@@ -8,6 +8,8 @@ import { empire } from '../phrases'
 import { readName } from '../realm'
 import { useCourt } from '../store'
 import { clock, useHours } from './format'
+import { Icon } from './icons'
+import { install, REPO } from './Own'
 import { mine, useName } from './useName'
 
 const TONGUES: Record<Lang, { name: string; welcome: string }> = {
@@ -122,6 +124,19 @@ export function Title() {
           </form>
         )}
       </div>
+      {/* that it can be had: in the corner, so that the throne stays the one loud button */}
+      {in_ && chosen && (
+        <div className="title__links">
+          {DEMO && (
+            <button className="gbtn" onClick={install}>
+              <Icon.terminal /> {t('npx ile kurun', 'Install with npx')}
+            </button>
+          )}
+          <a className="gbtn" href={REPO} target="_blank" rel="noreferrer">
+            <Icon.github /> GitHub
+          </a>
+        </div>
+      )}
       {opening !== 'way' && <p className="title__foot">{built ? <Outside named={!name.empty} /> : <Building done={done} words={chosen} />}</p>}
       <div className="title__bar" style={{ transform: `scaleX(${done})` }} />
       {opening === 'way' && <Arrival />}

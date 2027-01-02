@@ -6,12 +6,13 @@ import { asset } from '../env'
 import { useCourt } from '../store'
 import { CHESTS, chestsFull, chestsOpen } from '../data/hall'
 import { motion } from '../motion'
+import { Bake } from './Bake'
 import { Instanced } from './Instanced'
 
 // The chests: the gold in them rises with every token spent, thrown in by the Defterdar.
 
 const FILE = asset('/props/treasure_chest/treasure_chest.gltf')
-const coin = new THREE.CylinderGeometry(0.036, 0.036, 0.007, 18)
+const coin = new THREE.CylinderGeometry(0.036, 0.036, 0.007, 10)
 const GOLD = new THREE.MeshStandardMaterial({ color: '#e9b949', metalness: 1, roughness: 0.27, envMapIntensity: 1.35 })
 const W = 0.43
 const D = 0.215
@@ -59,7 +60,9 @@ function Chest({ index, coins }: { index: number; coins: THREE.Matrix4[] }) {
   return (
     <group position={[x, 0.02, z]} rotation={[0, turn, 0]}>
       <group scale={1.35}>
-        <primitive object={object} />
+        <Bake>
+          <primitive object={object} />
+        </Bake>
       </group>
       <group ref={heap}>
         <mesh material={GOLD} position={[0, -0.02, 0]}>

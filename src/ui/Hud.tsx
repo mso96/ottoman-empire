@@ -10,6 +10,7 @@ import { nextPetition, showGold } from '../command'
 import { clock, useHours } from './format'
 import { mine } from './useName'
 import { Icon } from './icons'
+import { install, REPO } from './Own'
 import type { Mood } from '../types'
 
 const moods = (): Record<Mood, string> => ({ content: t('Huzurlu', 'Content'), festive: t('Şenlikli', 'Festive'), melancholy: t('Hüzünlü', 'Melancholy'), wrathful: t('Öfkeli', 'Wrathful') })
@@ -122,6 +123,14 @@ export function Hud() {
               <button role="menuitem" onClick={() => pick(() => set({ showHelp: true }))}>
                 {t('Nasıl oynanır', 'How to play')}
               </button>
+              {DEMO && (
+                <button role="menuitem" onClick={() => pick(install)}>
+                  {t('Bilgisayarınıza kurun', 'Install it')} <b>npx</b>
+                </button>
+              )}
+              <a role="menuitem" href={REPO} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+                GitHub <b>{t('Açık kaynak', 'Open source')}</b>
+              </a>
             </div>
           )}
         </div>

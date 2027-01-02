@@ -1,7 +1,6 @@
 {
   "name": "ottoman-empire",
-  "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -54,5 +53,15 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mso96/ottoman-empire.git"
-  }
+  },
+  "homepage": "https://ottoman-empire-634b.terminum.cloud",
+  "bugs": "https://github.com/mso96/ottoman-empire/issues",
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "dashboard",
+    "game",
+    "3d",
+    "threejs"
+  ]
 }

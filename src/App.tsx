@@ -91,7 +91,6 @@ function Written() {
       <FermanModal />
       <ShareCard />
       <Quest />
-      <Own />
       <Lock />
     </>
   )
@@ -103,6 +102,7 @@ function Cards() {
     <>
       <Help />
       <Setup />
+      <Own />
     </>
   )
 }

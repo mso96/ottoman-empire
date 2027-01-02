@@ -15,7 +15,7 @@ import { useCourt } from '../store'
 import { summon } from '../controller'
 import { placeTag, tops } from '../tags'
 import { GUARDS } from '../data/hall'
-import { Execution } from './Execution'
+import { Bake } from './Bake'
 import { radial } from './textures'
 import { M } from './materials'
 import { art } from './art'
@@ -42,8 +42,8 @@ function useCourtierModel(id: string): string | null | undefined {
 
 const POOL_TEX = radial('rgba(255,210,140,1)')
 const poolGeo = new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2)
-// clickable but never drawn (opacity 0 keeps it in the raycast)
-const HIT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })
+// what a click finds them by: never drawn, a click does not mind
+const HIT = new THREE.MeshBasicMaterial()
 const hitGeo = new THREE.CylinderGeometry(0.5, 0.5, 1.95, 10).translate(0, 0.975, 0)
 
 function Courtier({ id }: { id: string }) {
@@ -102,6 +102,7 @@ function Courtier({ id }: { id: string }) {
       <mesh
         geometry={hitGeo}
         material={HIT}
+        visible={false}
         onPointerOver={(e) => {
           e.stopPropagation()
           set({ hoverId: id })
@@ -132,6 +133,8 @@ const CLIP_GUESS: Record<Anim, RegExp> = {
   work: /writ|typ|work|count|idle/i,
 }
 const MOUTH_KEYS = ['jawOpen', 'mouthOpen', 'viseme_aa', 'viseme_O', 'A', 'aa', 'MouthOpen']
+/** What throws a shadow worth drawing: the body and its clothes, not the lashes and the teeth. */
+const THROWS = /Robe|Skin|Muslin|Trim|Trousers/
 const BLINK_KEYS = ['eyeBlinkLeft', 'eyeBlinkRight', 'eyesClosed', 'blink', 'Blink']
 
 /** The petition in their hand: a rolled paper with a red ribbon and seal. */
@@ -155,10 +158,17 @@ function RiggedCourtier({ url, model, id, animRef }: { url: string; model?: Mode
   const { scene, scale, faces } = useMemo(() => {
     const s = cloneSkinned(gltf.scene)
     const faces: { mesh: THREE.Mesh; mouth: number[]; blink: number[] }[] = []
+    let bones: THREE.Skeleton | undefined
     s.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
-      mesh.castShadow = !id.startsWith('extra:') // the door guards stand in the walls' shade
+      // a copy comes with a skeleton for every part of the figure, each worked out anew for every frame: one is enough
+      const part = o as THREE.SkinnedMesh
+      if (part.isSkinnedMesh) {
+        bones ??= part.skeleton
+        if (part.skeleton !== bones && part.skeleton.bones.every((b, i) => b === bones!.bones[i])) part.bind(bones, part.bindMatrix)
+      }
+      mesh.castShadow = !id.startsWith('extra:') && THROWS.test((mesh.material as THREE.Material).name) // the door guards stand in the walls' shade
       mesh.receiveShadow = true
       if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
         const dict = mesh.morphTargetDictionary
@@ -233,7 +243,7 @@ function RiggedCourtier({ url, model, id, animRef }: { url: string; model?: Mode
   )
 }
 
-class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
@@ -309,9 +319,9 @@ const placeMat = () => (place ??= new THREE.MeshStandardMaterial({ map: art('car
 const placeCushion = new THREE.CylinderGeometry(0.42, 0.46, 0.14, 24)
 
 /** Where each courtier belongs: a small rug facing the throne (the Kâtip has a cushion). */
-function Places() {
+export function Places() {
   return (
-    <>
+    <Bake>
       {AGENTS.map((a) => {
         const rot = Math.atan2(-a.spot[0], -1.35 - a.spot[1])
         return a.id === 'cellat' ? null : a.pose === 'kneel' ? (
@@ -320,26 +330,20 @@ function Places() {
           <mesh key={a.id} geometry={placeRug} material={placeMat()} position={[a.spot[0], 0.024, a.spot[1]]} rotation={[0, rot, 0]} receiveShadow />
         )
       })}
-    </>
+    </Bake>
   )
 }
 
 export function Court() {
   const ready = useCourt((s) => s.ready)
   const area = useCourt((s) => s.area)
-  const unlocked = useCourt((s) => s.unlocked)
   if (!ready) return null
   return (
     <>
-      {area === 'hall' && <Places />}
       {AGENTS.map((a) => (
         <Courtier key={a.id} id={a.id} />
       ))}
       {area === 'hall' && <Extra url="/models/servant.glb" path={SERVANT_PATH} pause={3} />}
-      <ModelBoundary>
-        {/* nothing of the chamber is even fetched for someone who may not go in */}
-        <Suspense fallback={null}>{unlocked && <Execution />}</Suspense>
-      </ModelBoundary>
     </>
   )
 }

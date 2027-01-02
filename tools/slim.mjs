@@ -3,7 +3,7 @@
 // Pictures become WebP beside their old name (server/palace.mjs hands out x.webp when x.jpg is asked for),
 // models and props are packed with meshopt, which the page already knows how to open.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { extname, join, relative } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import { Logger, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { dedup, quantize, reorder, resample, textureCompress } from '@gltf-transform/functions'
@@ -47,7 +47,10 @@ if (site) {
   for (const d of ['props', 'art', 'tex2k']) cpSync(join(dist, d), join(lite, d), { recursive: true })
   await each(files(lite).filter((f) => /\.(jpe?g|png)$/.test(f)), async (f) => {
     const { width, height } = await sharp(f).metadata()
-    writeFileSync(f, await sharp(f).resize({ width: Math.max(256, width >> 1), height: Math.max(256, height >> 1), fit: 'fill' }).toBuffer())
+    // the drawings are halved; stone and cloth keep 1024 px, things that stand about 512
+    const most = { props: 512, tex2k: 1024 }[relative(lite, f).split(sep)[0]]
+    const by = most ? Math.min(1, most / width) : 0.5
+    if (by < 1) writeFileSync(f, await sharp(f).resize({ width: Math.max(256, Math.round(width * by)), height: Math.max(256, Math.round(height * by)), fit: 'fill' }).toBuffer())
   })
   if (existsSync('demo/voices')) cpSync('demo/voices', join(dist, 'voices'), { recursive: true })
 }

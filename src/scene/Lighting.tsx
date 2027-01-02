@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { Suspense, useMemo, useRef } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Environment } from '@react-three/drei'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HALL } from '../data/hall'
 import { useCourt } from '../store'
 import { dayOfYear, lightFor, sunAt } from './sun'
@@ -21,6 +22,9 @@ const MOOD_TINT: Record<string, string> = {
   melancholy: '#b8c6ff',
   festive: '#fff0c8',
 }
+
+/** the middle of the hall, where the sun's shadow picture is centred: it holds the hall and nothing more */
+const MIDDLE = (HALL.back + HALL.end) / 2
 
 // Sun enters through the windows in the right-hand wall (x = -12) and falls across the hall.
 function sunDirection(elev: number) {
@@ -50,16 +54,17 @@ const shaftMat = new THREE.ShaderMaterial({
 /** Volumetric-looking beams from each right-wall window down to the floor. */
 function GodRays() {
   const quality = useCourt((s) => s.quality)
-  const groups = useRef<THREE.Group[]>([])
+  const groups = useRef<THREE.Mesh[]>([])
   const len = 16
   // beam geometry runs along local +z from the window; lookAt() aims +z
-  const geo = useMemo(() => new THREE.PlaneGeometry(2.0, len).translate(0, -len / 2, 0).rotateX(-Math.PI / 2), [])
+  const geo = useMemo(() => mergeGeometries([0, Math.PI / 2, Math.PI / 4, -Math.PI / 4].map((r) => new THREE.PlaneGeometry(2.0, len).translate(0, -len / 2, 0).rotateX(-Math.PI / 2).rotateZ(r))), [])
   useFrame(({ clock }) => {
     shaftMat.uniforms.uTime.value = clock.elapsedTime
     shaftMat.uniforms.uStrength.value = 0.22 * (1 - env.night)
     const d = env.sunDir
     groups.current.forEach((g) => {
       if (!g) return
+      g.visible = env.night < 0.99
       // beam runs from the window along -sunDir
       g.lookAt(g.position.clone().addScaledVector(d, -1))
     })
@@ -68,11 +73,7 @@ function GodRays() {
   return (
     <>
       {HALL.windowsZ.map((z, i) => (
-        <group key={z} ref={(g) => void (groups.current[i] = g!)} position={[-HALL.halfWidth + 0.3, 9.6, z]}>
-          {[0, Math.PI / 2, Math.PI / 4, -Math.PI / 4].map((r) => (
-            <mesh key={r} geometry={geo} material={shaftMat} rotation={[0, 0, r]} />
-          ))}
-        </group>
+        <mesh key={z} ref={(g) => void (groups.current[i] = g!)} geometry={geo} material={shaftMat} position={[-HALL.halfWidth + 0.3, 9.6, z]} />
       ))}
     </>
   )
@@ -88,7 +89,9 @@ export function Lighting() {
   const hemi = useRef<THREE.HemisphereLight>(null!)
   const scene = useThree((s) => s.scene)
   const fog = useMemo(() => new THREE.FogExp2('#2a2a33', 0.006), [])
+  useLayoutEffect(() => void (scene.fog = fog), [scene, fog])
   const tint = useMemo(() => new THREE.Color(), [])
+  const frame = useRef(0)
 
   useFrame(() => {
     const hours = override ?? nowHours()
@@ -99,36 +102,38 @@ export function Lighting() {
     const dir = sunDirection(s.elev)
     env.sunDir.copy(dir)
     tint.set(MOOD_TINT[mood] ?? '#ffffff')
-    sun.current.position.set(dir.x * 40, dir.y * 40, 11 + dir.z * 40)
-    sun.current.target.position.set(0, 0, 11)
+    sun.current.position.set(dir.x * 40, dir.y * 40, MIDDLE + dir.z * 40)
+    sun.current.target.position.set(0, 0, MIDDLE)
     sun.current.target.updateMatrixWorld()
     sun.current.color.copy(l.sunColor).multiply(tint)
     sun.current.intensity = (indoors ? 0 : 3.2) * (1 - l.night) * THREE.MathUtils.smoothstep(s.elev, -0.05, 0.1)
+    // the shadows cost as much as the room itself: every other frame while the sun is in, and none at night
+    if (!sun.current.shadow.map || (sun.current.intensity > 0 && ++frame.current % 2)) sun.current.shadow.needsUpdate = true
     hemi.current.intensity = 0.14 + 0.22 * l.day
     hemi.current.color.set('#dbe4f5').lerp(new THREE.Color('#33406a'), l.night).multiply(tint)
     scene.environmentIntensity = 0.22 + 0.2 * l.day
     fog.color.set('#2a2a33').lerp(new THREE.Color('#0d1020'), l.night * 0.8)
-    scene.fog = fog
     lampGlass.emissiveIntensity = 1.4 + l.night * 4
     const glass = M.glass()
     glass.emissiveIntensity = 0.2 + 1.8 * l.day
     sound.setNight(l.night > 0.5)
   })
 
-  const size = quality === 'high' ? 4096 : 1024
+  const size = quality === 'high' ? 2048 : 1024
   return (
     <>
       <hemisphereLight ref={hemi} args={['#ffe2b8', '#2a1a10', 0.3]} />
       <directionalLight
         ref={sun}
         castShadow
+        shadow-autoUpdate={false}
         shadow-mapSize={[size, size]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.03}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
+        shadow-camera-left={-27}
+        shadow-camera-right={27}
+        shadow-camera-top={20}
+        shadow-camera-bottom={-12}
         shadow-camera-near={1}
         shadow-camera-far={90}
       />

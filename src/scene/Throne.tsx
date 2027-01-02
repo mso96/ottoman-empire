@@ -52,13 +52,13 @@ const mats = () => (cached ??= build())
 // ---------- shapes ----------
 
 /** Smooth turned work: the points are joined by a curve, not straight cuts. */
-function turned(pts: [number, number][], seg = 28, steps = pts.length * 7) {
+function turned(pts: [number, number][], seg = 24, steps = pts.length * 4) {
   const c = new THREE.CatmullRomCurve3(pts.map(([r, y]) => new THREE.Vector3(r, y, 0)), false, 'centripetal')
   return new THREE.LatheGeometry(c.getPoints(steps).map((p) => v2(Math.max(0, p.x), p.y)), seg)
 }
 
 /** A stuffed cushion: fat in the middle, drawn in at the seams, corners pulled out a little. */
-function pillow(w: number, h: number, d: number, n = 28) {
+function pillow(w: number, h: number, d: number, n = 20) {
   const g = new THREE.BoxGeometry(2, 2, 2, n, 2, n)
   const p = g.attributes.position as THREE.BufferAttribute
   const uv = g.attributes.uv as THREE.BufferAttribute
@@ -92,7 +92,7 @@ function piping(w: number, d: number, r = 0.012) {
   side([x, 0, -z], [x, 0, z])
   side([x, 0, z], [-x, 0, z])
   side([-x, 0, z], [-x, 0, -z])
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.2), 120, r, 7, true)
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.2), 84, r, 6, true)
 }
 
 /** Half of the back's outline, from the arm up to the point of the crest. */
@@ -112,11 +112,11 @@ const outline = (k: number, bottom: number) => {
   return [v2(-x, bottom), ...half.map((p) => v2(-p.x, p.y)), ...half.slice(0, -1).reverse(), v2(x, bottom)]
 }
 
-const extrude = (s: THREE.Shape, depth: number, bevel = 0.02) =>
-  new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 20 }).translate(0, 0, -depth / 2)
+const extrude = (s: THREE.Shape, depth: number, bevel = 0.02, fine = true) =>
+  new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: fine ? 3 : 2, curveSegments: fine ? 14 : 8 }).translate(0, 0, -depth / 2)
 
 const tube = (pts: THREE.Vector2[], r: number, closed = false) =>
-  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed, 'centripetal'), pts.length * 4, r, 8, closed)
+  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed, 'centripetal'), pts.length * 2, r, 6, closed)
 
 /** Evenly spaced points along an outline. */
 function along(pts: THREE.Vector2[], gap: number) {
@@ -127,8 +127,9 @@ function along(pts: THREE.Vector2[], gap: number) {
 
 /** A curtain: hangs full from its rail and, if `tie` is given, is gathered to the post at that height. */
 function drape(width: number, height: number, folds: number, tie?: number, dir = 1) {
-  const nx = 110
-  const ny = 60
+  // ten cuts to a fold; down its length only a tied curtain bends
+  const nx = Math.min(120, folds * 10)
+  const ny = tie ? 40 : 10
   const g = new THREE.PlaneGeometry(1, 1, nx, ny)
   const p = g.attributes.position as THREE.BufferAttribute
   const uv = g.attributes.uv as THREE.BufferAttribute
@@ -177,8 +178,8 @@ function roofPoint(a: number, t: number, hx: number, hz: number): V3 {
 }
 const RIBS = 16
 function roof(hx: number, hz: number) {
-  const nu = RIBS * 8
-  const nv = 40
+  const nu = RIBS * 6
+  const nv = 24
   const pos: number[] = []
   const uv: number[] = []
   const index: number[] = []
@@ -186,7 +187,7 @@ function roof(hx: number, hz: number) {
     for (let i = 0; i <= nu; i++) {
       const t = j / nv
       const [x, y, z] = roofPoint((i / nu) * Math.PI * 2, t, hx, hz)
-      const gore = 1 + 0.045 * Math.abs(Math.sin((i / 8) * Math.PI)) * Math.sin(Math.min(1, t * 1.25) * Math.PI)
+      const gore = 1 + 0.045 * Math.abs(Math.sin((i / 6) * Math.PI)) * Math.sin(Math.min(1, t * 1.25) * Math.PI)
       pos.push(x * gore, y, z * gore)
       uv.push((i / nu) * RIBS * 0.45, t * 1.97)
       if (i < nu && j < nv) {
@@ -203,12 +204,12 @@ function roof(hx: number, hz: number) {
 }
 function rib(i: number, hx: number, hz: number) {
   const pts = Array.from({ length: 26 }, (_, j) => new THREE.Vector3(...roofPoint((i / RIBS) * Math.PI * 2, j / 25, hx * 1.004, hz * 1.004)))
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.022, 7)
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.022, 6)
 }
 
 /** A twisted, fluted column shaft. */
 function twisted(r: number, h: number) {
-  const g = new THREE.CylinderGeometry(1, 1, h, 72, 90, true)
+  const g = new THREE.CylinderGeometry(1, 1, h, 56, 48, true)
   const p = g.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < p.count; i++) {
     const a = Math.atan2(p.getZ(i), p.getX(i))
@@ -235,9 +236,9 @@ function spandrel(width: number, half: number, spring: number, apex: number, top
 }
 
 const GEM = new THREE.LatheGeometry([v2(0, 0), v2(1, 0), v2(0.98, 0.18), v2(0.62, 0.52), v2(0, 0.56)], 8).rotateX(Math.PI / 2)
-const BEZEL = new THREE.TorusGeometry(1.08, 0.16, 6, 18)
-const PEARL = new THREE.SphereGeometry(1, 14, 10)
-const LEAF = extrude(new THREE.Shape().moveTo(0, 0).bezierCurveTo(0.16, 0.04, 0.13, 0.2, 0, 0.34).bezierCurveTo(-0.13, 0.2, -0.16, 0.04, 0, 0) as unknown as THREE.Shape, 0.02, 0.012)
+const BEZEL = new THREE.TorusGeometry(1.08, 0.16, 5, 14)
+const PEARL = new THREE.SphereGeometry(1, 10, 7)
+const LEAF = extrude(new THREE.Shape().moveTo(0, 0).bezierCurveTo(0.16, 0.04, 0.13, 0.2, 0, 0.34).bezierCurveTo(-0.13, 0.2, -0.16, 0.04, 0, 0) as unknown as THREE.Shape, 0.02, 0.012, false)
 const TASSEL = turned([[0.004, 0], [0.02, -0.02], [0.03, -0.05], [0.014, -0.075], [0.03, -0.1], [0.038, -0.2], [0.04, -0.24], [0, -0.24]], 14)
 
 interface Stone {
@@ -306,9 +307,9 @@ function Seat() {
       backCord: piping(1.36, 0.78),
       side: pillow(0.62, 0.26, 0.56),
       sideCord: piping(0.62, 0.56, 0.01),
-      bolster: turned([[0, -0.6], [0.05, -0.585], [0.13, -0.55], [0.165, -0.46], [0.175, -0.2], [0.178, 0.1], [0.17, 0.42], [0.14, 0.54], [0.05, 0.585], [0, 0.6]], 30).rotateX(Math.PI / 2),
+      bolster: turned([[0, -0.6], [0.05, -0.585], [0.13, -0.55], [0.165, -0.46], [0.175, -0.2], [0.178, 0.1], [0.17, 0.42], [0.14, 0.54], [0.05, 0.585], [0, 0.6]]).rotateX(Math.PI / 2),
       button: turned([[0, 0.03], [0.03, 0.025], [0.045, 0.005], [0.03, -0.01], [0, -0.01]], 16).rotateX(Math.PI / 2),
-      finial: turned([[0.05, 0], [0.065, 0.02], [0.04, 0.05], [0.03, 0.08], [0.075, 0.13], [0.09, 0.19], [0.06, 0.25], [0.02, 0.29], [0.028, 0.31], [0, 0.35]], 28),
+      finial: turned([[0.05, 0], [0.065, 0.02], [0.04, 0.05], [0.03, 0.08], [0.075, 0.13], [0.09, 0.19], [0.06, 0.25], [0.02, 0.29], [0.028, 0.31], [0, 0.35]]),
     }
   }, [])
   const jewels = useMemo(() => {
@@ -430,10 +431,10 @@ function Canopy() {
     () => ({
       pedestal: uvBox(0.36, 0.5, 0.36),
       cap: uvBox(0.44, 0.07, 0.44, 0.4, 0.07),
-      foot: turned([[0.17, 0], [0.175, 0.03], [0.14, 0.06], [0.15, 0.1], [0.105, 0.15], [0.12, 0.18], [0.09, 0.22]], 32),
+      foot: turned([[0.17, 0], [0.175, 0.03], [0.14, 0.06], [0.15, 0.1], [0.105, 0.15], [0.12, 0.18], [0.09, 0.22]]),
       shaft: twisted(0.095, 1.62),
-      knot: turned([[0.085, 0], [0.12, 0.03], [0.13, 0.06], [0.12, 0.09], [0.085, 0.12]], 32),
-      capital: turned([[0.085, 0], [0.12, 0.03], [0.095, 0.07], [0.11, 0.14], [0.16, 0.2], [0.15, 0.24], [0.2, 0.31], [0.22, 0.34]], 32),
+      knot: turned([[0.085, 0], [0.12, 0.03], [0.13, 0.06], [0.12, 0.09], [0.085, 0.12]]),
+      capital: turned([[0.085, 0], [0.12, 0.03], [0.095, 0.07], [0.11, 0.14], [0.16, 0.2], [0.15, 0.24], [0.2, 0.31], [0.22, 0.34]]),
       abacus: uvBox(0.44, 0.1, 0.44, 0.4, 0.1),
       front: spandrel(PX * 2, PX - 0.12, SPRING, SPRING + 0.62, EAVES, 7),
       side: spandrel(depth, depth / 2 - 0.12, SPRING, SPRING + 0.5, EAVES, 4),

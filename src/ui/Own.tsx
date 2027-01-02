@@ -1,31 +1,40 @@
 import { useState, type FormEvent } from 'react'
 import { empire } from '../phrases'
+import { touch } from '../env'
 import type { Realm } from '../realm'
 import { boast, empireCard } from '../share'
 import { t } from '../lang'
 import { useCourt } from '../store'
 import { Picture } from './ShareCard'
+import { Icon } from './icons'
 import { mine, useName } from './useName'
 
-const REPO = 'https://github.com/mso96/ottoman-empire'
+export const REPO = 'https://github.com/mso96/ottoman-empire'
 const COMMAND = `npx ${REPO}/releases/latest/download/ottoman-empire.tgz`
 const close = () => useCourt.setState({ showOwn: false })
+/** how to have the palace on one's own computer, with one's own agents */
+export const install = () => useCourt.setState({ showOwn: 'install' })
 
-/** On the web page, after the first day and from under "…": your empire as a picture, or the gate to it, and the way to your own agents. */
+/** On the web page, after the first day, from under "…" and from the start screen: your empire as a picture, or the gate to it, and how to install the palace. */
 export function Own() {
   const open = useCourt((s) => s.showOwn)
-  return open && <Shown />
+  return open && <Shown to={open} />
 }
 
-function Shown() {
+function Shown({ to }: { to: true | 'install' }) {
   const realm = useCourt((s) => s.realm)
   const own = !!realm && realm.login.toLowerCase() === mine().toLowerCase()
-  const [view, go] = useState<'empire' | 'gate' | 'agents'>(own ? 'empire' : 'gate')
-  if (view === 'agents') return <Agents />
+  const [view, go] = useState<'empire' | 'gate' | 'install'>(to === 'install' ? to : own ? 'empire' : 'gate')
+  if (view === 'install') return <Install />
   const more = (
     <p className="own__more">
       {view === 'empire' && <button onClick={() => go('gate')}>{t('Başka bir GitHub', 'Another GitHub page')}</button>}
-      <button onClick={() => go('agents')}>{t('Yapay zekâ ajanlarınızı yönetin', 'Rule your AI agents')}</button>
+      <button onClick={() => go('install')}>
+        <Icon.terminal /> {t('npx ile bilgisayarınıza kurun', 'Install it with npx')}
+      </button>
+      <a href={REPO} target="_blank" rel="noreferrer">
+        <Icon.github /> GitHub
+      </a>
     </p>
   )
   return view === 'empire' && realm ? <Empire realm={realm}>{more}</Empire> : <Gate another={own}>{more}</Gate>
@@ -80,13 +89,17 @@ function Gate({ another, children }: { another: boolean; children: React.ReactNo
 }
 
 /** How to put your real agents before the throne. */
-function Agents() {
+function Install() {
+  const outside = useCourt((s) => s.opening === 'title')
   const [copied, setCopied] = useState(false)
   const copy = () => navigator.clipboard.writeText(COMMAND).then(() => setCopied(true), () => {})
+  // a phone has nowhere to type it: it sends the way there to the computer
+  const away = touch && !!navigator.share
+  const send = () => navigator.share({ title: 'Ottoman Empire', url: REPO }).catch(() => {})
   return (
     <div className="scrim">
-      <div className="welcome gold own" role="dialog" aria-label={t('Yapay zekâ ajanlarınızı yönetin', 'Rule your AI agents')}>
-        <h1>{t('Yapay zekâ ajanlarınızı yönetin', 'Rule your AI agents')}</h1>
+      <div className="welcome gold own" role="dialog" aria-label={t('Bilgisayarınıza kurun', 'Install it on your computer')}>
+        <h1>{t('Bilgisayarınıza kurun', 'Install it on your computer')}</h1>
         <p>
           {t(
             'Kendi bilgisayarınızda bu salondakiler gerçek Claude Code ajanlarınız olur: sorularını size getirir, emirlerinizi alırlar; Cellat da onları gerçekten durdurur.',
@@ -94,16 +107,19 @@ function Agents() {
           )}
         </p>
         <pre>{COMMAND}</pre>
-        <p>{t('Bunu terminale yapıştırın. Node 20 ve Claude Code gerekir. Ücretsiz ve açık kaynak; her şey bilgisayarınızda kalır.', 'Paste it into a terminal. You need Node 20 and Claude Code. Free and open source; it all stays on your computer.')}</p>
+        <p>
+          {away ? t('Bu komut bilgisayarda çalışır: bağlantıyı kendinize gönderin.', 'This runs on a computer: send yourself the link.') : t('Bunu terminale yapıştırın.', 'Paste it into a terminal.')}{' '}
+          {t('Node 20 ve Claude Code gerekir. Ücretsiz ve açık kaynak; her şey bilgisayarınızda kalır.', 'You need Node 20 and Claude Code. Free and open source; it all stays on your computer.')}
+        </p>
         <div className="welcome__foot">
-          <button className="gbtn gbtn--main" onClick={copy}>
-            {copied ? t('Kopyalandı', 'Copied') : t('Komutu kopyala', 'Copy the command')}
+          <button className="gbtn gbtn--main" onClick={away ? send : copy}>
+            {away ? t('Bağlantıyı gönder', 'Send the link') : copied ? t('Kopyalandı', 'Copied') : t('Komutu kopyala', 'Copy the command')}
           </button>
           <a className="gbtn" href={REPO} target="_blank" rel="noreferrer">
-            {t('GitHub’da gör', 'See it on GitHub')}
+            <Icon.github /> {t('GitHub’da gör', 'See it on GitHub')}
           </a>
           <button className="gbtn" onClick={close}>
-            {t('Sarayda kal', 'Stay in the palace')}
+            {outside ? t('Geri dön', 'Back') : t('Sarayda kal', 'Stay in the palace')}
           </button>
         </div>
       </div>

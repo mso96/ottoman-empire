@@ -7,18 +7,24 @@ import { HALL } from '../data/hall'
 import { M, lampGlass } from './materials'
 import { art } from './art'
 import { matrices } from './geom'
+import { Bake } from './Bake'
 import { Instanced } from './Instanced'
 
 // What fills the hall: crystal chandeliers, tall vases, brass candelabra and real Ottoman carpets.
 
 // ---------- carpets ----------
 
+const pile = new Map<string, THREE.MeshStandardMaterial>()
+const carpet = (name: string) => {
+  if (!pile.has(name)) pile.set(name, new THREE.MeshStandardMaterial({ map: art(name), color: '#a9a2a0', roughness: 0.95, envMapIntensity: 0.35 }))
+  return pile.get(name)!
+}
+
 /** A museum carpet laid on the floor. `turn` lays its length along the hall (0) or across it. */
 function Rug({ name, size, at, turn = 0, y = 0.012 }: { name: string; size: [number, number]; at: [number, number]; turn?: number; y?: number }) {
   return (
-    <mesh position={[at[0], y, at[1]]} rotation={[-Math.PI / 2, 0, turn]} receiveShadow>
+    <mesh material={carpet(name)} position={[at[0], y, at[1]]} rotation={[-Math.PI / 2, 0, turn]} receiveShadow>
       <planeGeometry args={size} />
-      <meshStandardMaterial map={art(name)} color="#a9a2a0" roughness={0.95} envMapIntensity={0.35} />
     </mesh>
   )
 }
@@ -96,23 +102,25 @@ function Crystal({ at, radius = 1.9, chain = 4 }: { at: [number, number, number]
   return (
     <group position={at}>
       <group ref={g}>
-        {data.tiers.map((t, i) => (
-          <mesh key={i} material={M.brass()} position={[0, t.y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[t.R, 0.035, 8, 64]} />
+        <Bake>
+          {data.tiers.map((t, i) => (
+            <mesh key={i} material={M.brass()} position={[0, t.y, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[t.R, 0.035, 6, 48]} />
+            </mesh>
+          ))}
+          <mesh material={M.gold()} position={[0, data.k * 1.4, 0]}>
+            <cylinderGeometry args={[0.05, 0.05, data.k * 3, 10]} />
           </mesh>
-        ))}
-        <mesh material={M.gold()} position={[0, data.k * 1.4, 0]}>
-          <cylinderGeometry args={[0.05, 0.05, data.k * 3, 10]} />
-        </mesh>
-        <Instanced geometry={CRYSTAL} material={crystalMat} items={data.crystals} castShadow={false} receiveShadow={false} />
-        <Instanced geometry={CUP} material={lampGlass} items={data.lamps} castShadow={false} receiveShadow={false} />
-        <mesh material={crystalMat} position={[0, -data.k * 0.75, 0]}>
-          <icosahedronGeometry args={[0.2 * data.k, 1]} />
-        </mesh>
+          <Instanced geometry={CRYSTAL} material={crystalMat} items={data.crystals} castShadow={false} receiveShadow={false} />
+          <Instanced geometry={CUP} material={lampGlass} items={data.lamps} castShadow={false} receiveShadow={false} />
+          <mesh material={crystalMat} position={[0, -data.k * 0.75, 0]}>
+            <icosahedronGeometry args={[0.2 * data.k, 1]} />
+          </mesh>
+          <mesh material={M.brass()} position={[0, data.k * 3 + chain / 2, 0]}>
+            <cylinderGeometry args={[0.03, 0.03, chain, 6]} />
+          </mesh>
+        </Bake>
       </group>
-      <mesh material={M.brass()} position={[0, data.k * 3 + chain / 2, 0]}>
-        <cylinderGeometry args={[0.03, 0.03, chain, 6]} />
-      </mesh>
     </group>
   )
 }
@@ -157,24 +165,28 @@ export function Ornaments() {
   const { cz } = HALL.dome
   return (
     <group>
-      <Carpets />
+      <Bake>
+        <Carpets />
+      </Bake>
       <Crystal at={[0, 7.6, cz]} radius={2.3} chain={11} />
       {[-9.2, 9.2].flatMap((x) => [6.5, 19.5].map((z) => <Crystal key={`${x}${z}`} at={[x, 7.4, z]} radius={1.1} chain={4.2} />))}
       <Suspense fallback={null}>
-        {[-1, 1].map((s) => (
-          <group key={s}>
-            <Vase at={[s * 3.95, HALL.daisTop, -0.5]} height={1.1} />
-            <Vase at={[s * 12.4, 0, 7.5]} height={1.7} />
-            <Vase at={[s * 12.4, 0, 17.5]} height={1.7} />
-            <Vase at={[s * 4.3, HALL.daisTop, HALL.front + 1.2]} height={1.3} />
-            {[2.5, 12.5, 22.5].map((z) => (
-              <group key={z}>
-                <Prop name="brass_vase_01" height={1.25} at={[s * 12.9, 0, z]} />
-                <Prop name="Chandelier_03" height={1.5} at={[s * 11.6, 5.2, z + 2.5]} />
-              </group>
-            ))}
-          </group>
-        ))}
+        <Bake shaded={false}>
+          {[-1, 1].map((s) => (
+            <group key={s}>
+              <Vase at={[s * 3.95, HALL.daisTop, -0.5]} height={1.1} />
+              <Vase at={[s * 12.4, 0, 7.5]} height={1.7} />
+              <Vase at={[s * 12.4, 0, 17.5]} height={1.7} />
+              <Vase at={[s * 4.3, HALL.daisTop, HALL.front + 1.2]} height={1.3} />
+              {[2.5, 12.5, 22.5].map((z) => (
+                <group key={z}>
+                  <Prop name="brass_vase_01" height={1.25} at={[s * 12.9, 0, z]} />
+                  <Prop name="Chandelier_03" height={1.5} at={[s * 11.6, 5.2, z + 2.5]} />
+                </group>
+              ))}
+            </group>
+          ))}
+        </Bake>
       </Suspense>
     </group>
   )

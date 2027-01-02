@@ -101,8 +101,8 @@ interface CourtState {
   voice: boolean
   showHelp: boolean
   showSetup: boolean
-  /** on the web page: your empire to show around, or how to found one */
-  showOwn: boolean
+  /** on the web page: your empire to show around, or how to found one; or how to have the palace on your own computer */
+  showOwn: boolean | 'install'
   /** this browser knows the password of the Cellat's chamber */
   unlocked: boolean
   /** the guard at its door is asking for it; what was wanted, once it is right */

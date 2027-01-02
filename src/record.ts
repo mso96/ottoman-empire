@@ -1,3 +1,4 @@
+import { addAfterEffect } from '@react-three/fiber'
 import { useCourt, type Clip } from './store'
 import { AGENT_BY_ID } from './data/agents'
 import { lang, letters, t } from './lang'
@@ -118,18 +119,14 @@ export async function recordClip(kind: Clip['kind'], ms: number): Promise<Clip |
   const chunks: Blob[] = []
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
   const start = performance.now()
-  let raf = 0
-  const tick = () => {
-    drawFrame(ctx, src, kind, Math.min(1, (performance.now() - start) / ms))
-    raf = requestAnimationFrame(tick)
-  }
-  tick()
+  // the canvas can only be read right after it was drawn: the browser takes the picture away with the next one
+  const stop = addAfterEffect(() => drawFrame(ctx, src, kind, Math.min(1, (performance.now() - start) / ms)))
   rec.start(250)
   await new Promise((r) => setTimeout(r, ms))
   const done = new Promise<void>((r) => (rec.onstop = () => r()))
   rec.stop()
   await done
-  cancelAnimationFrame(raf)
+  stop()
   video.getTracks().forEach((t) => t.stop())
   const type = rec.mimeType || mime || 'video/webm'
   const blob = new Blob(chunks, { type })
